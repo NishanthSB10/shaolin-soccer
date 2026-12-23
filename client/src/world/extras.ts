@@ -85,3 +85,23 @@ export function panoSky(map: THREE.Texture, range: number, sun: { dir: THREE.Vec
     fragmentShader: '#include <common>\nvarying vec3 d; uniform sampler2D tP; uniform float uR; uniform vec3 uS,uSC; void main(){ vec3 r=normalize(d); float u=atan(r.z,r.x)*.15915494+.5; vec2 dx=dFdx(r.xz),dy=dFdy(r.xz); vec2 q=vec2(u,acos(clamp(r.y,-1.,1.))*.31830989); vec3 c=textureLod(tP,vec2(q.x,1.-q.y),0.).rgb; c=c*c*uR; float m=dot(r,uS); c+=uSC*(smoothstep(.99990,.99996,m)*60.+exp((m-1.)*700.)*2.6+exp((m-1.)*60.)*.3); gl_FragColor=vec4(c,1.); }' }));
   m.frustumCulled = false; m.renderOrder = -10; m.name = 'sky'; return m;
 }
+
+/** neon signs: every sign of the stadium in one draw; [c3, x3, y3, w, h, cell] */
+export function makeSigns(list: number[][], map: THREE.Texture, uT: THREE.IUniform): THREE.Mesh {
+  const P: number[] = [], U: number[] = [], F: number[] = [], I: number[] = []; list.forEach((s, n) => { const [cx, cy, cz, xx, xy, xz, yx, yy, yz, w, h, i] = s, o = P.length / 3; for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { P.push(cx + xx * a * w / 2 + yx * b * h / 2, cy + xy * a * w / 2 + yy * b * h / 2, cz + xz * a * w / 2 + yz * b * h / 2); U.push((i % 4 + (a + 1) / 2) / 4, 1 - (Math.floor(i / 4) + (1 - b) / 2) / 4); F.push(n * .37 % 1); } I.push(o, o + 1, o + 2, o, o + 2, o + 3); });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('aF', new THREE.Float32BufferAttribute(F, 1)); g.setIndex(I);
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ fog: true, uniforms: { ...fogU(), tM: { value: map }, uT }, vertexShader: `#include <fog_pars_vertex>
+attribute float aF; uniform float uT; varying vec2 v; varying float vK; void main(){ v=uv; float t=uT*(1.+aF)+aF*40.; vK=aF>.8?(fract(sin(floor(t*13.))*437.5)>.14?1.:.25):.92+.08*sin(t*3.); vec4 mvPosition=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*mvPosition;
+#include <fog_vertex>
+}`, fragmentShader: `#include <common>
+#include <fog_pars_fragment>
+uniform sampler2D tM; varying vec2 v; varying float vK; void main(){ vec3 c=texture2D(tM,v).rgb; gl_FragColor=vec4(c*c*vK*5.5+c*.25*vK+.006,1.);
+#include <fog_fragment>
+}` })); m.name = 'signs'; return m;
+}
+/** night water: rippled reflection of the panorama, rain rings */
+export function makeWater(o: { y: number; z: number }, pano: THREE.Texture, range: number, noise: THREE.Texture, uT: THREE.IUniform): THREE.Mesh {
+  const g = new THREE.PlaneGeometry(3000, 1400).rotateX(-Math.PI / 2).translate(0, o.y, o.z - 700); const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { tP: { value: pano }, tN: { value: noise }, uR: { value: range }, uT }, vertexShader: 'varying vec3 w; void main(){ w=position; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }',
+    fragmentShader: `varying vec3 w; uniform sampler2D tP,tN; uniform float uR,uT; vec3 P(vec3 r){ vec3 c=textureLod(tP,vec2(atan(r.z,r.x)*.15915494+.5,1.-acos(clamp(r.y,-1.,1.))*.31830989),0.).rgb; return c*c*uR; }
+void main(){ vec3 V=w-cameraPosition; float d=length(V); V/=d; vec2 p=w.xz; float k=1./(1.+d*.004); vec2 a=texture2D(tN,p*.021+uT*vec2(.006,.004)).rg-.5,b=texture2D(tN,p*.083-uT*vec2(.011,.015)).gr-.5,c=texture2D(tN,p*.31+uT*vec2(.03,-.02)).rg-.5; vec2 n=(a*.5+b*.55+c*.4*k)*.55; vec3 N=normalize(vec3(n.x*.55,1.,n.y)); vec3 R=reflect(V,N); R.y=abs(R.y)*.9+.012; float f=.03+.97*pow(1.-max(-V.y,0.),4.); vec3 s=vec3(0.); for(int i=0;i<4;i++){ vec3 q=normalize(R+vec3(0.,(float(i)-1.2)*.045,0.)); q.y=max(q.y,.004); s+=P(q); } s*=.25; float gl=smoothstep(.1,.35,b.x+c.y); gl_FragColor=vec4(vec3(.004,.008,.013)+s*f*(.75+.7*gl),1.); }` })); m.name = 'water'; m.frustumCulled = false; return m;
+}
