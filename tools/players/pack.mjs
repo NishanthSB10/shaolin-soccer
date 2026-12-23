@@ -1,0 +1,33 @@
+/* LODs + quantisation + meshopt compression: node pack.mjs [ids...]   (work/c<id>.json+bin -> client/public/assets/players/c<id>.bin)
+   Needs `npm i meshoptimizer` in $DS_NODE (build-time only; the game ships three's decoder). */
+import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module'; import { pathToFileURL } from 'node:url';
+const SRC = process.env.DS_SRC ?? '/home/claude/ss-src', NODE = process.env.DS_NODE ?? `${SRC}/chars/node`, req = createRequire(NODE + '/x.js');
+const { MeshoptSimplifier: S, MeshoptEncoder: E } = await import(pathToFileURL(req.resolve('meshoptimizer')).href); await S.ready; await E.ready;
+const W = `${SRC}/chars/work`, OUT = path.resolve(import.meta.dirname, '../../client/public/assets/players');
+// triangles per group for LOD 0, 1, 2 (groups: skin = head, limbs, hands; kit = wraps, main, gloves; hair)
+const TRI = { skin: [[7000, 1900, 420], [1900, 460, 140], [2900, 480, 96]], kit: [[368, 100, 24], [9400, 3300, 900], [3300, 560, 110]], hair: [[4200, 1400, 420]] };
+const AW = { skin: [.6, .6, .6, .8, .8], kit: [.5, .5, .5, .5, .5], hair: [.3, .3, .3, .5, .5] };
+for (const id of process.argv.slice(2).length ? process.argv.slice(2) : [0, 1, 2, 3, 4, 5]) {
+  const h = JSON.parse(fs.readFileSync(`${W}/c${id}.json`)), raw = fs.readFileSync(`${W}/c${id}.bin`), blob = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length), get = (T, [o, n]) => new T(blob, o, n);
+  const out = { id: h.id, name: h.name, height: h.height, J: h.J, C: h.C, off: h.off, leg: h.leg, sole: h.sole, low: h.low, mesh: {} }, bufs = []; let at = 0; const put = b => { const r = [at, b.length]; bufs.push(b); at += b.length; const p = (4 - at % 4) % 4; if (p) { bufs.push(new Uint8Array(p)); at += p; } return r; };
+  const far = { pos: [], si: [], sw: [], idx: [], n: 0 };
+  for (const [name, m] of Object.entries(h.mesh)) {
+    const nv = m.nv, pos = get(Float32Array, m.pos), nrm = get(Float32Array, m.nrm), uv = get(Float32Array, m.uv), si = get(Uint8Array, m.si), sw = get(Uint8Array, m.sw), col = get(Uint8Array, m.col), attr = new Float32Array(nv * 5);
+    for (let i = 0; i < nv; i++) { attr.set([nrm[i * 3], nrm[i * 3 + 1], nrm[i * 3 + 2], uv[i * 2] * 8, uv[i * 2 + 1] * 8], i * 5); }
+    const lods = [0, 1, 2].map(l => m.groups.map((g, k) => { let ix = get(Uint32Array, g); const t = TRI[name][k][l] * 3; if (ix.length <= t) return ix;
+      const lock = name === 'skin' ? ['LockBorder'] : []; let [r, e] = S.simplifyWithAttributes(ix, pos, 3, attr, 5, l === 0 ? AW[name] : AW[name].map(x => x * .4), null, t, l === 0 ? .004 : l === 1 ? .03 : .15, lock);
+      if (r.length > t * 1.5 && l === 2) { [r, e] = S.simplifySloppy(ix, pos, 3, null, Math.floor(t / 3) * 3, .2); } return r; }));
+    const all = new Uint32Array(lods.flat().reduce((a, g) => a + g.length, 0)); let o = 0; const groups = lods.map(L => L.map(g => { all.set(g, o); const r = [o, g.length]; o += g.length; return r; }));
+    // vertex order for the biggest lod; triangles are only cache-optimised inside their own range
+    const order = []; const seen = new Int32Array(nv).fill(-1); for (const L of [0, 1, 2]) for (const [a, n] of groups[L]) { if (!n) continue; const loc = new Map(), back = [], sub = new Uint32Array(n); for (let i = 0; i < n; i++) { const v = all[a + i]; let q = loc.get(v); if (q === undefined) { q = back.length; loc.set(v, q); back.push(v); } sub[i] = q; } const [rm] = E.reorderMesh(sub, true, true); for (let i = 0; i < n; i++) all[a + i] = back[[...[sub[i]]][0]]; const inv = new Uint32Array(back.length); rm.forEach((x, i) => { if (x < inv.length) inv[x] = i; }); for (const i of inv) { const v = back[i]; if (seen[v] < 0) { seen[v] = order.length; order.push(v); } } }
+    for (let i = 0; i < all.length; i++) all[i] = seen[all[i]]; const n = order.length, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (const v of order) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], pos[v * 3 + k]); hi[k] = Math.max(hi[k], pos[v * 3 + k]); }
+    const P = new Uint16Array(n * 4), N = new Int8Array(n * 4), U = new Uint16Array(n * 2), I = new Uint8Array(n * 4), G = new Uint8Array(n * 4), C = new Uint8Array(n * 4), c1 = x => Math.max(0, Math.min(1, x));
+    order.forEach((v, i) => { for (let k = 0; k < 3; k++) { P[i * 4 + k] = Math.round((pos[v * 3 + k] - lo[k]) / (hi[k] - lo[k]) * 65535); N[i * 4 + k] = Math.round(nrm[v * 3 + k] * 127); } U[i * 2] = Math.round(c1(uv[v * 2]) * 65535); U[i * 2 + 1] = Math.round(c1(uv[v * 2 + 1]) * 65535); for (let k = 0; k < 4; k++) { I[i * 4 + k] = si[v * 4 + k]; G[i * 4 + k] = sw[v * 4 + k]; C[i * 4 + k] = col[v * 4 + k]; } });
+    const ev = (a, s) => put(E.encodeVertexBuffer(new Uint8Array(a.buffer), n, s)); out.mesh[name] = { nv: n, lo, hi, pos: ev(P, 8), nrm: ev(N, 4), uv: ev(U, 4), si: ev(I, 4), sw: ev(G, 4), col: ev(C, 4), ni: all.length, idx: put(E.encodeIndexBuffer(new Uint8Array(all.buffer), all.length, 4)), groups };
+    // far / shadow mesh: LOD 2 of everything, position + skin only
+    const map = new Map(); for (let k = 0; k < groups[2].length; k++) { if (name === 'kit' && k === 2) continue; const [a, c] = groups[2][k]; for (let i = a; i < a + c; i++) { const v = order[all[i]], key = `${pos[v * 3].toFixed(4)},${pos[v * 3 + 1].toFixed(4)},${pos[v * 3 + 2].toFixed(4)}`; let q = map.get(key); if (q === undefined) { q = far.n++; map.set(key, q); far.pos.push(pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]); for (let j = 0; j < 4; j++) { far.si.push(si[v * 4 + j]); far.sw.push(sw[v * 4 + j]); } } far.idx.push(q); } }
+  }
+  { const lo = [-1.2, -.2, -.8], hi = [1.2, 2.4, .8], n = far.n, P = new Uint16Array(n * 4); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) P[i * 4 + k] = Math.round((far.pos[i * 3 + k] - lo[k]) / (hi[k] - lo[k]) * 65535); const ix = new Uint32Array(far.idx); out.mesh.shadow = { nv: n, lo, hi, pos: put(E.encodeVertexBuffer(new Uint8Array(P.buffer), n, 8)), si: put(E.encodeVertexBuffer(new Uint8Array(far.si), n, 4)), sw: put(E.encodeVertexBuffer(new Uint8Array(far.sw), n, 4)), ni: ix.length, idx: put(E.encodeIndexBuffer(new Uint8Array(ix.buffer), ix.length, 4)) }; }
+  let j = Buffer.from(JSON.stringify(out)); j = Buffer.concat([j, Buffer.alloc((4 - j.length % 4) % 4, 32)]); const hd = Buffer.alloc(8); hd.write('DSCH'); hd.writeUInt32LE(j.length, 4); const f = Buffer.concat([hd, j, ...bufs]); fs.writeFileSync(`${OUT}/c${id}.bin`, f);
+  const T = l => Object.entries(out.mesh).filter(([k]) => k !== 'shadow').map(([k, m]) => k + ' ' + m.groups[l].map(g => g[1] / 3).join('/')).join('  '); console.log(h.name, f.length, 'bytes |', T(0), '|', T(1), '|', T(2), '| shadow', out.mesh.shadow.ni / 3);
+}
