@@ -12,7 +12,10 @@ export interface IEngine {
   setLook(look: Partial<Look>): void;
   /** short screen-space pulses; strengths 0..1. at = world position when relevant */
   fx: { shake(amount: number, at?: Vec3): void; flash(color: string, a: number, sec: number): void; radialBlur(a: number, sec: number): void;
-        chroma(a: number, sec: number): void; shockwave(at: Vec3, a: number): void; speed(a: number): void /* continuous 0..1 */; slowmo(a: number): void /* continuous 0..1 */ };
+        chroma(a: number, sec: number): void; shockwave(at: Vec3, a: number): void; speed(a: number): void /* continuous 0..1 */; slowmo(a: number): void /* continuous 0..1 */;
+        /** Optional (VFX calls it every frame while active, max 4 per frame; the engine clears the list after render). Local screen-space refraction around a world
+         *  point in the final composite: r = world radius (m), heat = shimmer 0..1, bend = lens -1..1 (+ pulls inwards), swirl = radians of twist at the centre. Must be alloc-free. */
+        distort?(x: number, y: number, z: number, r: number, heat: number, bend: number, swirl: number): void };
   shakeOffset: THREE.Vector3; shakeRot: THREE.Euler;      // applied by the camera code after placing the camera
   render(dt: number): void; resize(): void;
   stats(): { fps: number; ms: number; calls: number; tris: number; quality: Quality };
@@ -47,7 +50,10 @@ export interface IPlayers {
 }
 
 /** vfx/ (VFX) — ball mesh + trails, chi powers, impacts, weather, decals. */
-export interface IVfx { update(f: Frame, camera: THREE.Camera, players: IPlayerView[]): void; onEvent(e: SimEvent, f: Frame, players: IPlayerView[]): void; setWeather(kind: 'clear' | 'rain' | 'petals' | 'embers'): void; dispose(): void }
+export interface IVfx { update(f: Frame, camera: THREE.Camera, players: IPlayerView[]): void; onEvent(e: SimEvent, f: Frame, players: IPlayerView[]): void; setWeather(kind: 'clear' | 'rain' | 'petals' | 'embers'): void; dispose(): void;
+  /** textures/meshes decoded; await it on the loading screen, then call warmup() once with the final scene in place (compiles + draws every effect off-screen) */
+  ready?: Promise<void>; warmup?(camera: THREE.Camera): Promise<void>;
+  /** debug / HUD: live draw calls, particles and JS ms of the last frame */ stats?(): { calls: number; live: number; ms: number } }
 
 /** audio/ (AUDIO) */
 export interface IAudio {
