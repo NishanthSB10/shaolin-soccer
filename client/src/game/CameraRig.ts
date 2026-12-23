@@ -149,9 +149,10 @@ export class CameraRig {
     const b = s.ball, near = Math.hypot(b.p[0] - me.p[0], b.p[2] - me.p[2]) < 2 && b.p[1] < me.p[1] + 0.7 && (b.owner === id || (b.owner < 0 && b.lastTouch === id));
     this.dribHold = near ? 0.35 : this.dribHold - dt;
     const busy = me.charge > 0.02 || me.act === 'charge' || me.act === 'powerup' || me.act === 'power' || inp.focus || inp.isDown('shoot') || (s.phase !== 'play' && s.phase !== 'golden' && s.phase !== 'kickoff');
+    // (a slight crouch and a wider lens do half of the work, so that you still see upfield)
     // as deep as it takes to keep the ball in the lower part of the picture: little while sprinting (the ball runs ahead), more when you stand over it
-    const down = Math.atan2(1.6, Math.hypot(b.p[0] - me.p[0], b.p[2] - me.p[2]) + 0.3) - Math.atan(0.7 * Math.tan((base * Math.PI) / 360)), set = S.dribbleView ?? 0.6;
-    const dip0 = this.dribHold > 0 && !busy ? clamp(down, 0, 0.8 * set) * (1 - smooth(0.12, 0.4, this.fpPitch)) : 0, tilt0 = this.drib.to(dip0, dt, busy ? 11 : 4.5), dr = set > 0 ? clamp(tilt0 / 0.45, 0, 1) : 0;
+    const down = Math.atan2(1.6, Math.hypot(b.p[0] - me.p[0], b.p[2] - me.p[2])) - Math.atan(0.7 * Math.tan((base * Math.PI) / 360)), set = S.dribbleView ?? 0.6;
+    const dip0 = this.dribHold > 0 && !busy ? clamp(down, 0, 0.67 * set) * (1 - smooth(0.12, 0.4, this.fpPitch)) : 0, tilt0 = this.drib.to(dip0, dt, busy ? 11 : 4.5), dr = set > 0 ? clamp(tilt0 / 0.4, 0, 1) : 0;
 
     // roll: lean into strafes, tilt away from the wall on wall-runs
     let roll = -clamp(lat / 8, -1, 1) * 0.024;
@@ -160,7 +161,7 @@ export class CameraRig {
     const r = this.roll.to(roll, dt) + this.tilt.step(dt) * 0.9 - bobX * 0.35;
 
     const ix = clamp(this.inX.step(dt), -0.3, 0.3), iz = clamp(this.inZ.step(dt), -0.3, 0.3), dip = this.dip.step(dt), nod = this.nod.step(dt), pun = this.punch.step(dt);
-    let x = me.p[0] + ix + this.off.x.x - cy * bobX - sy * 0.3 * dr, y = me.p[1] + this.off.y.x + bobY + clamp(dip, -0.55, 0.25) + 0.08 * dr, z = me.p[2] + iz + this.off.z.x + sy * bobX - cy * 0.3 * dr;
+    let x = me.p[0] + ix + this.off.x.x - cy * bobX, y = me.p[1] + this.off.y.x + bobY + clamp(dip, -0.55, 0.25) - 0.12 * dr, z = me.p[2] + iz + this.off.z.x + sy * bobX;
 
     // keep the lens out of other bodies, posts, the net and the ground (through a spring: running through a crowd must not make the view twitch)
     let px = 0, pz = 0;
@@ -175,7 +176,7 @@ export class CameraRig {
     p.look(yaw, clamp(this.fpPitch - tilt0 + clamp(nod, -0.08, 0.08), -1.5, 1.5), r);
 
     const fast = smooth(5.8, 10.5, sp); this.engine.fx.speed(this.mode === 'first' ? smooth(7, 11, sp) : 0);
-    p.fov = clamp(base + this.fov.to(fast * 6 - me.charge * 5 + dr * 3, dt) + clamp(pun, -3, 6), 25, 110);
+    p.fov = clamp(base + this.fov.to(fast * 6 - me.charge * 5 + dr * 7, dt) + clamp(pun, -3, 6), 25, 110);
   }
 
   // -------------------------------------------------------------------------------------------- wide broadcast
