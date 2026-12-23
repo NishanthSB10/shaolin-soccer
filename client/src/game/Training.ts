@@ -13,7 +13,7 @@ export class Training {
   readonly me = ME; prompt: HudPrompt; switchedCam = false; curl = 0;
   /** placed the player: the app turns the view */
   onPlace: (yaw: number) => void = () => {};
-  private i = 0; private doneT = -1; private dist = 0; private idle = 0; private goalT = 0; private L: Lesson[]; private toPlace = true;
+  private i = 0; private doneT = -1; private dist = 0; private idle = 0; private goalT = 0; private heldT = 0; private lessonT = 0; private L: Lesson[]; private toPlace = true;
   constructor(set: Settings, char: CharId) {
     const k = (a: Action) => keyLabel(boundTo(set.keys, a)), kick = (e: SimEvent, ...kinds: string[]) => e.t === 'kick' && e.who === ME && kinds.includes(e.kind), C = CHARS[char];
     this.L = [
@@ -36,7 +36,7 @@ export class Training {
     this.prompt = { title: '', text: '', step: 1, steps: this.L.length, done: false }; this.show(set);
   }
   private show(set?: Settings) {
-    const l = this.L[this.i], p = this.prompt; p.done = false; this.dist = 0; this.switchedCam = false;
+    const l = this.L[this.i], p = this.prompt; p.done = false; this.dist = 0; this.lessonT = 0; this.switchedCam = false;
     if (l) { p.title = l.title; p.text = l.text; p.step = this.i + 1; if (l.setup) this.toPlace = true; }
     else { p.title = 'You are ready'; p.text = 'Practise as long as you like. Press Esc to leave.'; p.step = p.steps = 0; } void set;
   }
@@ -54,11 +54,18 @@ export class Training {
       if (show && q.act !== 'move' && q.act !== 'ready') continue;                          // let tumbles play out
       if (Math.hypot(q.p[0] - x, q.p[2] - z) > (show ? 2.5 : 0.05)) { q.p[0] = x; q.p[2] = z; q.p[1] = 0; q.v[0] = q.v[1] = q.v[2] = 0; } q.yaw = q.body = Math.atan2(p.p[0] - q.p[0], p.p[2] - q.p[2]);
     }
+    // the team-mate plays it back to you; anybody else who keeps the ball gives it up
+    this.heldT = b.owner >= 0 && b.owner !== ME && !(rival && b.owner === RIVAL) ? this.heldT + dt : 0;
+    if (this.heldT > 0.9 && b.owner === MATE) {
+      const q = s.players[MATE], dx = p.p[0] + p.v[0] * 0.5 - b.p[0], dz = p.p[2] + p.v[2] * 0.5 - b.p[2], d = Math.hypot(dx, dz) || 1, v = d < 2.5 ? 5 : 10 + d * 0.42;
+      b.owner = -1; b.v[0] = dx / d * v; b.v[1] = 0.6; b.v[2] = dz / d * v; b.lastTouch = MATE; q.act = 'pass'; q.actT = 0; q.actDir = q.yaw; q.cd = 0.8; this.heldT = 0;
+    } else if (this.heldT > 2.5) this.toPlace = true;
     const far = Math.hypot(b.p[0] - p.p[0], b.p[2] - p.p[2]); this.idle = far > 6 && Math.hypot(b.v[0], b.v[2]) < 1.5 ? this.idle + dt : 0;
     if (this.idle > 2.5 && !rival) this.toPlace = true;
     if (this.toPlace) { this.toPlace = false; this.idle = 0; this.place(s, p, rival); }
     if (this.doneT >= 0) { this.prompt.done = true; if ((this.doneT += dt) > 1.1) { this.doneT = -1; this.i++; this.show(); } }
     else if (this.L[this.i]?.watch?.(this, p, s, dt)) this.doneT = 0;
+    else if (this.L[this.i] && (this.lessonT += dt) > 60) { this.i++; this.show(); }               // never stuck on a lesson: a minute is enough
   }
   private place(s: MatchState, p: PlayerState, rival: boolean) {
     const b = s.ball, toss = this.L[this.i]?.setup === 'toss', first = s.tick < 2;
