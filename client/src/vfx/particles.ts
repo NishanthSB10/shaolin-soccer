@@ -44,7 +44,7 @@ void main(){
     if(fire){ vec3 x=mix(texture2D(tFireA,A).rgb,texture2D(tFireA,B).rgb,k); a=x.g; e=x.r; l=vec3(b.rg,x.b); }
     else { l=mix(texture2D(tPuff,A).rgb,texture2D(tPuff,B).rgb,k); a=b.b; }
     a=sat(a*1.15); float avg=dot(l,vec3(.333)); l*=l; vec3 lt=vL*(.35+.9*avg)+uSunC*.3183*(dot(l,vW.xyz)*1.5+avg*vW.w);
-    if(fire){ col=vec3(.10,.085,.078)*lt*1.4; float h=sat(e*1.12); vec3 r=ramp(vCol.rgb,h)*uGain; col=col*(1.-h*.8)+r/max(a,.25)*1.0; a*=vCol.a; add=.0; }
+    if(fire){ col=vec3(.17,.15,.14)*lt*1.4; float h=sat(e*1.12); vec3 r=ramp(vCol.rgb,h)*uGain; col=col*(1.-h*.8)+r/max(a,.25)*1.0; a*=vCol.a*mix(1.,.38,smoothstep(.30,.75,u+h*-.4)); add=.0; }
     else { col=vCol.rgb*lt; a*=vCol.a; } }
   else { float ph=uTime*26.+vP.w*32., f=mod(floor(ph),32.), k=fract(ph); vec2 uv=vUv; vec3 x=mix(texture2D(tFlame,cell(f,vec2(8.,4.),uv)).rgb,texture2D(tFlame,cell(mod(f+1.,32.),vec2(8.,4.),uv)).rgb,k);
     float h=tile<110.5?x.r:tile<111.5?x.g:x.b; h=sat(h*1.1*smoothstep(.02,.22,vUv.y)); h*=smoothstep(0.,1.,vCol.a*2.-(1.-h)); a=h; col=ramp(vCol.rgb,h)*uGain*2./max(a,.05)*.6; }
@@ -120,8 +120,8 @@ void main(){ float t=uTime-iA.w, u=t/iB.w; if(u<0.||u>=1.){ gl_Position=vec4(2.,
   mat3 R=rotA(ax,ang); vO=position*sc; vN=R*normalize(normal/sc); vWp=p+R*(vO*sz); vCol=iC; vT=vec2(iF.x,u); vec4 c=viewMatrix*vec4(vWp,1.); gl_Position=projectionMatrix*c; }`,
       fragmentShader: COMMON + /* glsl */`in vec3 vN; in vec3 vWp; flat in vec4 vCol; in vec3 vO; flat in vec2 vT;
 void main(){ vec3 n=normalize(vN); vec2 q=abs(vN.y)>.6?vO.xz:vO.xy+vO.zy; vec3 k=texture2D(tNoise,q*.35+vCol.rg).rgb, k2=texture2D(tNoise,q*1.3).rgb; n=normalize(n+(k2.gbr-.5)*.7);
-  vec3 c=vCol.rgb*(.45+.9*k.r)*(.6+.55*k2.r); float tf=vCol.a*smoothstep(.35,.7,vO.y+.4*k.r); c=mix(c,vec3(.05,.12,.022)*(.5+k2.g*1.4),tf); c*=mix(.35,1.,sat(vWp.y*3.5+.25));
-  vec3 e=vec3(0.); if(vT.x>0.){ float v=smoothstep(.16,.02,abs(k.r-.5)); e=ramp(vec3(1.,.42,.10),sat(v*vT.x*(1.-vT.y*1.4)))*uGain; }
+  vec3 c=vCol.rgb*(.62+.55*k.r)*(.75+.4*k2.r); float tf=vCol.a*smoothstep(.35,.7,vO.y+.4*k.r); c=mix(c,vec3(.05,.12,.022)*(.5+k2.g*1.4),tf); c*=mix(.35,1.,sat(vWp.y*3.5+.25));
+  vec3 e=vec3(0.); if(vT.x>0.){ float v=smoothstep(.80,.97,k.b); e=ramp(vec3(1.,.38,.08),sat(v*vT.x*(1.1-vT.y*1.6)))*uGain; }
   gl_FragColor=vec4(c*envLight(vWp,n)+e,1.); ${OUT} }` });
     super(cap, 0, g, m);
   }

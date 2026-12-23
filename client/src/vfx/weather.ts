@@ -24,14 +24,14 @@ export class Weather {
     this.streak = mk(46, 28, H + /* glsl */`out vec2 vU; out float vA; void main(){ float t=fract(uT2*(1.3+iR.y)+iR.w), a=iR.x*6.283, r=.75+1.5*iR.z; vec3 f=uDir, s=normalize(cross(f,vec3(0.,1.,0.))), u=cross(s,f); vec3 p=uC+(s*cos(a)+u*sin(a))*r+f*mix(7.,-1.,t); vec3 c=normalize(cameraPosition-p), w=normalize(cross(f,c)); float dc=distance(cameraPosition,p); p+=w*position.x*max(.006,dc*uPx*1.2)*2.+f*position.y*(.5+1.1*uK); vU=position.xy+.5; vA=smoothstep(0.,.3,t)*smoothstep(1.,.8,t)*uK; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); if(uK<.01||p.y<.05) gl_Position=vec4(2.); }`,
       /* glsl */`in vec2 vU; in float vA; void main(){ float x=vU.x*2.-1.; float a=(1.-x*x)*sin(vU.y*3.1416)*vA*.17; gl_FragColor=vec4((uAmbT*1.4+uSunC*.14)*a,a*.35); ${OUT} }`);
     this.meshes = [this.rain, this.splash, this.drift, this.lens, this.streak];
-    const own = (m: THREE.Mesh) => { const u = (m.material as THREE.ShaderMaterial).uniforms; u.uK = { value: 0 }; return u.uK; }; this.kL = own(this.lens); this.kS = own(this.streak); this.kC = (this.streak.material as THREE.ShaderMaterial).uniforms;
+    const own = (m: THREE.Mesh) => { const u = (m.material as THREE.ShaderMaterial).uniforms; u.uK = { value: 0 }; return u.uK; }; this.kL = own(this.lens); this.kS = own(this.streak); this.kC = (this.streak.material as THREE.ShaderMaterial).uniforms.uC = { value: new THREE.Vector3() };
   }
   private kL; private kS; private kC;
   set(k: WeatherKind) { this.kind = k; this.wet = k === 'rain' ? 1 : 0; const n = (m: THREE.Mesh, c: number) => { (m.geometry as THREE.InstancedBufferGeometry).instanceCount = Math.floor(c * clamp(this.scale, .3, 1)); }; n(this.rain, 4200); n(this.splash, 420); n(this.drift, k === 'embers' ? 260 : 420); this.u.uKind.value = k === 'embers' ? 2 : 1; }
   tick(dt: number, cam: THREE.Camera) {
     this.u.uT2.value += dt; const r = this.kind === 'rain'; cam.getWorldDirection(this.v); this.u.uC.value.copy(cam.position).addScaledVector(this.v, 6); this.rain.visible = this.splash.visible = r; this.drift.visible = this.kind === 'petals' || this.kind === 'embers';
     const up = cam.position.y < 6 ? 1 : .35; this.kL.value += ((r ? up : 0) - this.kL.value) * Math.min(1, dt * 2); this.lens.visible = this.kL.value > .02 && this.scale > .5; this.u.uAsp.value = (cam as THREE.PerspectiveCamera).aspect || 1.6;
-    this.kS.value += (this.speed - this.kS.value) * Math.min(1, dt * 8); this.streak.visible = this.kS.value > .03; if (this.streak.visible) { (this.kC.uC.value as THREE.Vector3) = cam.position; }
+    this.kS.value += (this.speed - this.kS.value) * Math.min(1, dt * 8); this.streak.visible = this.kS.value > .03; if (this.streak.visible) { this.kC.value.copy(cam.position); }
   }
   dir(x: number, y: number, z: number) { const l = Math.hypot(x, y, z); if (l > .1) this.u.uDir.value.set(x / l, y / l, z / l); }
 }

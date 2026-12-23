@@ -16,15 +16,15 @@ void main(){ vec3 p=position; float s=max(-p.z,0.), pt=floor(part+.5); if(pt>2.5
   c+=T*max(p.z,0.)*uScale; vW=c+(B*p.x+N*p.y)*uScale; vec3 n=normal; vN=normalize(B*n.x+N*n.y+T*n.z); vUv=uv; vS=-p.z; vPart=pt; vL=p; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`,
       fragmentShader: COMMON + /* glsl */`in vec3 vN; in vec3 vW; in vec2 vUv; in float vS; flat in float vPart; in vec3 vL; uniform float uDiss,uLen; uniform vec3 uCol;
 void main(){ float dc=distance(cameraPosition,vW); vec3 v=(cameraPosition-vW)/dc, n=normalize(vN); if(!gl_FrontFacing) n=-n; float fr=1.-sat(dot(n,v)); vec2 fl=vec2(vUv.x*2.,vS*.38+uTime*1.5); vec3 a=texture2D(tNoise,fl).rgb, b=texture2D(tNoise,fl*vec2(1.7,2.3)+vec2(.3,uTime*.9)).rgb; float h; vec3 body=vec3(0.); float al=1., tail=sat(vS/uLen);
-  if(vPart<.5){ vec2 q=vec2(vUv.x*16.,vS*11.); if(vS<.42) q=vec2(atan(vL.x,vL.y)*3.2,vS*13.); float row=floor(q.y); q.x+=mod(row,2.)*.5; vec2 c=fract(q)-vec2(.5,0.); float ds=length(c*vec2(1.,.8)); float sc=smoothstep(.62,.40,ds); float gap=smoothstep(.36,.52,ds)*step(ds,.75); 
-    float belly=smoothstep(.12,.05,abs(fract(vUv.x)-.0))+smoothstep(.12,.05,abs(vUv.x-1.)); float rib=smoothstep(.25,.0,abs(fract(vS*7.)-.5)); h=.10+.26*a.r*a.r+gap*(.22+.50*b.r)+fr*fr*.55; h=mix(h,.42+.3*rib*b.r,belly*.7*step(.42,vS)); body=vec3(.055,.018,.012)*sc*envLight(vW,n); }
+  if(vPart<.5){ vec2 q=vec2(vUv.x*14.,vS*8.5); if(vS<.42) q=vec2(atan(vL.x,vL.y)*2.6,vS*11.); float row=floor(q.y), fy=q.y-row; vec2 c=vec2(fract(q.x+mod(row-1.,2.)*.5)-.5,fy+1.); float ds=length(c/vec2(.56,1.62)); if(ds>1.){ c=vec2(fract(q.x+mod(row,2.)*.5)-.5,fy); ds=length(c/vec2(.56,1.62)); } float sc=.35+.65*smoothstep(1.,.3,ds); float gap=smoothstep(.70,.98,ds); 
+    float belly=smoothstep(.12,.05,abs(fract(vUv.x)-.0))+smoothstep(.12,.05,abs(vUv.x-1.)); float rib=smoothstep(.25,.0,abs(fract(vS*7.)-.5)); h=.12+.30*a.r*a.r+gap*(.16+.52*b.r)+fr*fr*.55; h=mix(h,.42+.3*rib*b.r,belly*.7*step(.42,vS)); body=vec3(.055,.018,.012)*sc*envLight(vW,n); }
   else if(vPart<1.5){ h=.98; }
   else if(vPart<2.5){ h=.50+.25*fr; body=vec3(1.,.75,.45)*.35*envLight(vW,n); }
   else if(vPart<3.5){ float e=vUv.y; float q=(1.-e)*1.05-(b.r*.6+a.b*.35)*(.25+e); h=sat(.40+q*.62); al=smoothstep(-.34,.02,q); }
   else { h=.74+.2*b.r; }
   /* inside of the mouth glows */ if(vPart<.5&&vL.z>.1&&abs(vL.x)<.12&&vL.y<-.06&&vL.y>-.45) h=max(h,.62*smoothstep(.13,.05,abs(vL.x)));
   float er=a.r*.6+b.r*.4; float edge=er-mix(-.2,1.1,uDiss+tail*tail*.30*(1.-uDiss)); if(edge<0.) discard; h=max(h,smoothstep(.10,.0,edge)*.85); al*=mix(.93,.62,tail)*smoothstep(.35,1.6,dc)*smoothstep(-.02,.12,vW.y); if(al<.02) discard;
-  vec3 c=ramp(uCol,sat(h))*uGain*1.7+body; gl_FragColor=vec4(c*al,al*(.94-.45*h)); ${OUT} }` });
+  vec3 c=ramp(uCol,sat(h))*uGain*1.45+body; gl_FragColor=vec4(c*al,al*(.94-.45*h)); ${OUT} }` });
     this.mesh = new THREE.Mesh(geo, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 20; this.mesh.visible = false;
   }
   begin(x: number, y: number, z: number) { this.n = 0; this.hd = 0; this.on = true; this.diss = 1; this.push(x, y, z); this.lx = x; this.ly = y; this.lz = z; }
