@@ -45,6 +45,7 @@ export class Turf {
   constructor(private cfg: TurfConfig, private led: LedUniforms) {
     this.U = { uNoise: { value: null }, uGC: { value: null }, uGN: { value: null }, uTurfTint: { value: new THREE.Color(cfg.tint) }, uWear: { value: cfg.wear }, uWet: { value: cfg.wet }, uMask: { value: this.maskRT.texture }, uT: { value: 0 }, uCamP: { value: new THREE.Vector3() }, uR0: { value: 3.6 }, uR1: { value: 9 }, uEnv: { value: null }, uEnvI: { value: 1 } };
   }
+  get noise(): THREE.Texture | null { return this.U.uNoise.value; }
   async load(q: Quality) {
     const [c, n, z] = await Promise.all([tex(ASSET + 'grass_c.webp', true), tex(ASSET + 'grass_n.jpg', false), tex(ASSET + 'noise.webp', false)]); this.U.uGC.value = c; this.U.uGN.value = n; this.U.uNoise.value = z;
     this.build(); this.setQuality(q);
@@ -72,7 +73,7 @@ float vb=dot(vh,vec2(.7071,-.7071));
 #else
 float vb=vh.y;
 #endif
-vec3 alb=gc.rgb*macro; alb*=1.+str*(.13-.2*vb*graz);                       // blades lean towards or away from the viewer
+vec3 alb=gc.rgb*macro; alb*=1.+str*(.17-.24*vb*graz);                       // blades lean towards or away from the viewer
 alb=mix(alb,alb*vec3(1.16,1.1,1.02),pow(graz,4.)*.7);
 float soil=clamp(wear*1.25-gc.a*.55,0.,1.); alb=mix(alb,mix(vec3(.17,.135,.062),vec3(.115,.083,.05),wear)*(.55+.75*gc.a),soil);
 { vec2 fw=fwidth(P); float e=max(length(fw),1e-4), d=dsLine(P+ (gn.xy-.5)*.018*(1.-far)); float cv=clamp(.5-d/e,0.,1.)*min(1.,.1/e*1.1+.05); cv*=mix(smoothstep(.12,.5,gc.a+.12),.88,clamp(dsDist/7.,0.,1.))*(1.-.45*wear); alb=mix(alb,vec3(.62,.64,.6)*(.72+.35*gc.a),cv); }
@@ -144,7 +145,7 @@ void main(){
   float w=(.0011+.0007*rnd+dist*.00042)*(1.-t*t); vec3 pos=vec3(p.x,0.,p.y); pos.y+=h*t*(1.-.18*t); pos.xz+=lean*h*t*t+sd*aB.y*w;
   vec3 N=normalize(vec3(d.x*.45*(1.-t)+sd.x*aB.y*.5,1.,d.y*.45*(1.-t)+sd.y*aB.y*.5)), V=normalize(uCamP-pos);
   vec3 alb=vec3(.0752,.1349,.0292)*macro*mix(vec3(.8,.86,.8),vec3(1.3,1.18,1.1),fract(rnd*5.3)); if(fract(rnd*17.7)>.955) alb=vec3(.2,.17,.08);
-  float vb=dot(normalize(V.xz+1e-5),bend); alb*=1.+str*.13-.2*vb*(1.-abs(V.y)); float ln=dsLine(p); alb=mix(alb,vec3(.62,.64,.6),(1.-smoothstep(-.012,.012,ln))*.92*(1.-.45*wear)*smoothstep(.0,.35,t+.25)); alb*=mix(1.,.62,uWet);
+  float vb=dot(normalize(V.xz+1e-5),bend); alb*=1.+str*.17-.24*vb*(1.-abs(V.y)); float ln=dsLine(p); alb=mix(alb,vec3(.62,.64,.6),(1.-smoothstep(-.012,.012,ln))*.92*(1.-.45*wear)*smoothstep(.0,.35,t+.25)); alb*=mix(1.,.62,uWet);
   float occ=mix(.42,1.18,t)*(1.-press*.25); vec3 L=textureLod(uEnv,vec3(N.x*.4,1.,N.z*.4),6.).rgb*uEnvI*(mk.g*.8+.2);
   #if NUM_DIR_LIGHTS > 0
   for(int i=0;i<NUM_DIR_LIGHTS;i++){ vec3 ld=transformDirectionByInverseViewMatrix(directionalLights[i].direction,viewMatrix); float sh=1.;

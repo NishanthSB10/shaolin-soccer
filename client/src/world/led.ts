@@ -4,8 +4,11 @@ export const LED_X = 38.4, LED_Z = 25.2, LED_H = 1, LED_ROWS = 16;
 export type LedUniforms = { uLed: THREE.IUniform; uLedT: THREE.IUniform; uLedI: THREE.IUniform; uLedGoal: THREE.IUniform; uLedCol: THREE.IUniform };
 export const LED_GLSL = /* glsl */`
 uniform mediump sampler2DArray uLed; uniform float uLedT,uLedI,uLedGoal; uniform vec3 uLedCol;
+#ifndef LED_OFF
+#define LED_OFF 0.
+#endif
 vec3 dsLed(float s,float v,float lod){
-  float T=uLedT/9., k=floor(T), f=fract(T); float a=mod(k*5.+2.,14.), b=mod(k*5.+7.,14.); float w=smoothstep(.9,.985,f+.015*sin(v*6.28+s*.4)); vec2 u=vec2(s/32.,v);
+  float T=uLedT/9., k=floor(T), f=fract(T); float a=mod(k*5.+2.+LED_OFF,14.), b=mod(k*5.+7.+LED_OFF,14.); float w=smoothstep(.9,.985,f+.015*sin(v*6.28+s*.4)); vec2 u=vec2(s/32.,v);
   vec3 A=textureLod(uLed,vec3(u.x+f*.18,u.y,a),lod).rgb; if(w>0.) A=mix(A,textureLod(uLed,vec3(u.x,u.y,b),lod).rgb,step(fract(s/4.),w));
   if(uLedGoal>0.){ vec3 G=textureLod(uLed,vec3(u.x-uLedT*.22,u.y,14.),lod).rgb*uLedCol*1.5; float st=step(.5,fract(s*.25-uLedT*2.2+abs(v-.5)*.6)); G+=uLedCol*st*.22; A=mix(A,G*(.75+.25*sin(uLedT*22.)),min(uLedGoal,1.)); }
   return A*uLedI;
@@ -29,8 +32,8 @@ export async function loadLed(url: string): Promise<THREE.DataArrayTexture> {
   const t = new THREE.DataArrayTexture(o, W, H, LED_ROWS); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t;
 }
 /** uv.x = metres along the board, uv.y = 0..1 */
-export function ledMaterial(U: LedUniforms, gain = 1, pxPerM = 64): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({ uniforms: { ...U, ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uGain: { value: gain } }, fog: true,
+export function ledMaterial(U: LedUniforms, gain = 1, pxPerM = 64, off = 0): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({ uniforms: { ...U, ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uGain: { value: gain } }, defines: { LED_OFF: off.toFixed(1) }, fog: true,
     vertexShader: '#include <fog_pars_vertex>\nvarying vec2 vU; void main(){ vU=uv; vec4 mvPosition=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*mvPosition;\n#include <fog_vertex>\n}',
     fragmentShader: `#include <common>\n#include <fog_pars_fragment>\nvarying vec2 vU; uniform float uGain; ${LED_GLSL}
 void main(){ vec2 px=vec2(vU.x,vU.y)*${pxPerM.toFixed(1)}; vec2 fw=fwidth(px); float lod=log2(max(max(fw.x,fw.y)*${(64 / pxPerM).toFixed(3)},1.)); vec2 q=(floor(px)+.5)/${pxPerM.toFixed(1)}; float near=clamp(1.6-max(fw.x,fw.y)*2.6,0.,1.); vec2 u=mix(vU,q,step(.01,near));
