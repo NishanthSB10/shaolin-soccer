@@ -9,7 +9,7 @@ export const MOVE = {
   jumpBuffer: 0.13, coyote: 0.1, wallTime: 1.15, sprintDrain: 1 / 9, regen: 1 / 6.5,
 };
 export const jogSpeed = (p: PlayerState) => 5.2 + 0.9 * def(p).speed;
-export const sprintSpeed = (p: PlayerState) => 7.4 + 2.1 * def(p).speed;
+export const sprintSpeed = (p: PlayerState) => 7.35 + 2.35 * def(p).speed;
 
 /** 0 = can steer and start something new right now */
 export function busy(p: PlayerState): boolean { return p.stun > 0 || p.actT < ACT[p.act].cancel; }
@@ -64,7 +64,7 @@ function steer(v: [number, number, number], tx: number, tz: number, speed: numbe
   const tl = hyp(tx, tz);
   if (speed < 0.4) { const m = Math.min(el, 34 * dt); v[0] += ex / el * m; v[2] += ez / el * m; return; }
   const fx = v[0] / speed, fz = v[2] / speed; let along = ex * fx + ez * fz, side = -ex * fz + ez * fx;
-  const acc = lerp(30, 10, clamp(speed / 9, 0, 1)) + 4 * agility, brake = tl < 0.1 ? 26 : 30 + 8 * agility, cut = lerp(38, 26, clamp(speed / 9, 0, 1)) + 10 * agility;
+  const g = 0.8 + 0.42 * agility, f = clamp(speed / 9, 0, 1), acc = lerp(36, 11, f) * g, brake = (tl < 0.1 ? 27 : 38) * g, cut = lerp(46, 33, f) * g;
   along = clamp(along, -brake * dt, acc * dt); side = clamp(side, -cut * dt, cut * dt);
   v[0] += fx * along - fz * side; v[2] += fz * along + fx * side;
 }

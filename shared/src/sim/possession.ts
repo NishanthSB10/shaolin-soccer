@@ -40,7 +40,7 @@ function possession(c: Ctx): 0 | 1 | 2 {
 function dribble(c: Ctx, p: PlayerState): 0 | 1 {
   const s = c.s, b = s.ball, d = def(p), dt = c.dt, speed = hyp(p.v[0], p.v[2]);
   let rx = b.p[0] - p.p[0], rz = b.p[2] - p.p[2]; const dist = hyp(rx, rz), h = b.p[1] - p.p[1];
-  if (dist > DRIBBLE.lose || h > 1.9 || h < -1) { b.owner = -1; return 0; }
+  if (dist > DRIBBLE.lose || h > (p.grounded ? 1.9 : 3.2) || h < -1) { b.owner = -1; return 0; }
   if (nicked(c, p, dist)) return 0;
   // sweet spot: in front of the feet, drawn towards the running direction
   const rel = speed > 0.3 ? wrap(Math.atan2(p.v[0], p.v[2]) - p.yaw) : 0, skill = p.act === 'skill', want = skill ? p.actDir : p.yaw + 1.2 * Math.sin(rel) * smooth(speed / 2.5);
@@ -58,7 +58,7 @@ function dribble(c: Ctx, p: PlayerState): 0 | 1 {
   b.v[0] += (p.v[0] + ex - b.v[0]) * k; b.v[2] += (p.v[2] + ez - b.v[2]) * k;
   if (p.grounded && b.p[1] < 0.2) { b.w[0] = b.v[2] / BALL_R; b.w[2] = -b.v[0] / BALL_R; b.w[1] *= 0.9; }
   if (speed > 1) for (const e of c.ev) if (e.t === 'step' && e.who === p.id && (e.foot === 0 || speed < 4)) { touchBy(c, p.id); touchEv(c, p.id); break; }
-  if (!p.grounded) { b.v[1] = p.v[1] + (p.p[1] + 0.22 - b.p[1]) * 14; return 1; }      // hop with the ball between the feet
+  if (!p.grounded) { b.v[1] = p.v[1] + clamp((p.p[1] + 0.22 - b.p[1]) * 14, -9, 9); return 1; }      // hop with the ball between the feet
   return 0;
 }
 
