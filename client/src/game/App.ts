@@ -14,6 +14,8 @@ export class App implements IApp {
   audio = createAudio(); net: INet; engine: Engine; players: IPlayers = new Players(); input: Input; overlay: Overlay; perf: Perf;
   menu: ReturnType<typeof createMenu>; hud: ReturnType<typeof createHud>;
   scene: MatchScene | null = null;
+  /** [milliseconds since the start, step] of the last loading screen */
+  readonly loadLog: [number, string][] = [];
   private state: 'menu' | 'loading' | 'match' = 'menu';
   private run = 0;                                                // bumped by every start / leave: stale async work gives up
   private stadium: IStadium | null = null; private stadiumJob: Promise<unknown> = Promise.resolve(); private stadiumWant: StadiumId = 'dragon';
@@ -116,12 +118,12 @@ export class App implements IApp {
 
   private async enter(session: IMatchSession, training: Training | null, stadium: StadiumId) {
     const run = ++this.run; this.closeScene(); this.heroSeq++; this.heroKey = ''; this.dropHero(); this.heroW.set(0); this.state = 'loading'; this.menu.show('loading', { stadium, title: training ? 'Training' : undefined }); this.menu.progress(0, 'Opening the gates'); void (this.audio as { load?(): Promise<unknown> }).load?.()?.catch?.(() => { /* silent match rather than none */ });
-    let sc: MatchScene | null = null;
+    let sc: MatchScene | null = null; const t0 = performance.now(), mark = (l: string) => { this.loadLog.push([Math.round(performance.now() - t0), l]); }; this.loadLog.length = 0;
     try {
       let a = 0, b = 0; const step = () => { if (run === this.run) this.menu.progress(0.35 * a + 0.3 * b, b < 1 ? 'Opening the gates' : 'Waking the masters'); };
-      const [st] = await Promise.all([this.useStadium(stadium).then(s => { b = 1; step(); return s; }), this.players.load((k?: number) => { a = k ?? a; step(); }).then(() => { a = 1; step(); })]);
+      const [st] = await Promise.all([this.useStadium(stadium).then(s => { b = 1; mark('stadium'); step(); return s; }), this.players.load((k?: number) => { a = k ?? a; step(); }).then(() => { a = 1; mark('players'); step(); })]);
       if (run !== this.run) { session.dispose(); return; }
-      sc = new MatchScene(this.hostRef, session, st, training); await sc.load((k, label) => { if (run === this.run) this.menu.progress(0.65 + 0.35 * k, label); });
+      sc = new MatchScene(this.hostRef, session, st, training); await sc.load((k, label) => { mark(`${k.toFixed(2)} ${label}`); if (run === this.run) this.menu.progress(0.65 + 0.35 * k, label); });
       if (run !== this.run) { sc.dispose(); return; }
       this.menu.progress(1, 'Kick-off'); this.scene = sc; this.state = 'match'; this.pacer.reset(); this.perf.reset(); this.menu.hide(); sc.begin(); this.input.lock(); this.lastFrame = performance.now();
       if (session.online) this.bg.start(this.background); this.installDebug(sc); if (document.hidden && !session.online) this.pause();

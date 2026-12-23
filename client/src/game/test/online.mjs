@@ -2,7 +2,7 @@
 // Two browsers pages (host + guest) in one room: start, play, pause overlay, hidden-page behaviour, rematch, leave.
 export default async ({ page, browser, shot, log }) => {
   const url = page.url(), p2 = await (await browser.newContext({ viewport: { width: 480, height: 270 } })).newPage(); p2.on('pageerror', e => log('P2 ERROR', e.message)); await p2.goto(url); const P = [page, p2];
-  for (const p of P) { await p.waitForFunction(() => window.__app, null, { timeout: 120000 }); await p.evaluate(() => { const e = __app.engine; window.__draw = e.render.bind(e); }); }
+  for (const p of P) { await p.waitForFunction(() => window.__app, null, { timeout: 120000 }); await p.evaluate(() => { const e = __app.engine; window.__draw = e.render.bind(e); e.render = () => {}; e.warmup = async () => {}; }); }
   const code = await page.evaluate(async () => { await __app.net.create('Host'); return __app.net.lobby.code; }); log('room', code); await p2.evaluate(async c => { await __app.net.join(c, 'Guest'); }, code);
   await p2.evaluate(() => __app.net.send({ t: 'pick', team: 0, slot: 2 })); await page.waitForTimeout(500); log('lobby', await page.evaluate(() => JSON.stringify(__app.net.lobby.players.map(p => [p.name, p.team, p.slot, p.host]))));
   await page.evaluate(() => __app.net.send({ t: 'start' })); for (const p of P) await p.waitForFunction(() => window.__dbg && __app.state === 'match', null, { timeout: 200000 }); log('both in match');
