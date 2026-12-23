@@ -1,0 +1,233 @@
+/** All menu screens. One root element, one screen at a time, built from plain DOM; every action goes through IApp / INet. */
+import { ACTIONS, DEFAULT_KEYS, boundTo, keyLabel, type Action } from '../game/bindings';
+import type { LobbyPlayer, LobbyState } from '@ds/shared';
+import type { IApp, Quality, Settings } from '../contracts';
+import { CHARS, LENGTHS, LEVELS, POSITIONS, SPOTS, STADIUMS, TEAMS, TEAM_SIZE, TEAM_UI, TIPS, clock2, defaultChar, mvp, record, type CharId, type Difficulty, type EndData, type StadiumId, type Team } from './data';
+import { add, asset, clock, h, ink, store } from './dom';
+
+type Name = 'home' | 'fighter' | 'match' | 'online' | 'lobby' | 'settings' | 'controls' | 'pause' | 'end' | 'loading';
+export type MenuScreen = 'home' | 'lobby' | 'pause' | 'end' | 'loading' | 'online' | 'settings' | 'controls';
+export interface IMenu {
+  /** data: EndData for 'end'; { online?: boolean; training?: boolean } for 'pause'; { stadium?: StadiumId; title?: string } for 'loading'. */
+  show(which: MenuScreen, data?: unknown): void; hide(): void; progress(k: number, label: string): void;
+  readonly visible: boolean; toast(msg: string): void;
+}
+const I = { back: 'M10 3 5 8l5 5', left: 'M10 3 5 8l5 5', right: 'M6 3l5 5-5 5' };
+const icon = (d: string) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 16 16'); const p = document.createElementNS(s.namespaceURI, 'path') as SVGPathElement; for (const [k, v] of Object.entries({ d, fill: 'none', stroke: 'currentColor', 'stroke-width': '2.2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })) p.setAttribute(k, v); s.append(p); return s; };
+
+export function createMenu(root: HTMLElement, app: IApp): IMenu {
+  const el = h('div', { class: 'ds menu', hidden: true }); root.append(el);
+  const toastEl = h('div', { class: 'toast', role: 'status' }); let toastT = 0;
+  const toast = (m: string) => { toastEl.textContent = m; toastEl.classList.add('on'); clearTimeout(toastT); toastT = window.setTimeout(() => toastEl.classList.remove('on'), 2600); };
+  const pick = store.get('pick', { char: 0 as CharId, team: 0 as Team, slot: 3, stadium: 'dragon' as StadiumId, duration: 240, difficulty: 1 as Difficulty });
+  const save = () => store.set('pick', pick);
+  let stack: Name[] = [], cur: Name | '' = '', scr: HTMLElement | null = null, data: unknown = null, training = false, busy = false;
+  let refresh: (() => void) | null = null, tick = 0, capture: ((e: Event, code: string) => void) | null = null, preview: string | null = null;
+  const S = () => app.settings, ui = (k: Parameters<typeof app.audio.ui>[0]) => app.audio.ui(k);
+
+  // ---------- shared pieces
+  const img = (n: string) => { const d = h('div', { class: 'pic' }); d.style.backgroundImage = `url(${asset(n)})`; return d; };
+  const top = (title: string, ...right: (Node | string)[]) => h('div', { class: 'top' }, h('button', { class: 'back', 'aria-label': 'Back', on: { click: back } }, ink('enso'), icon(I.back)), h('h2', null, title), h('div', { class: 'sp' }), ...right);
+  const cta = (label: string, fn: () => void, o: { disabled?: boolean; crim?: boolean } = {}) => h('button', { class: 'cta' + (o.crim ? ' crim' : ''), 'data-main': true, disabled: o.disabled, on: { click: fn } }, ink('stroke-wide'), label);
+  const pressed = (box: Element, on: Element) => { for (const c of box.querySelectorAll('[aria-pressed]')) c.setAttribute('aria-pressed', String(c === on)); };
+  const showChar = (c: CharId | null, team: Team) => { const k = c == null ? null : `${c}/${team}`; if (k !== preview) { preview = k; app.previewChar(c, team); } };
+
+  // ---------- navigation
+  function go(n: Name, o: { replace?: boolean; reset?: boolean } = {}) { if (o.reset) stack = []; if (o.replace) stack.pop(); stack.push(n); render(); }
+  function back() {
+    ui('back'); const n = cur;
+    if (n === 'pause') return app.resume();
+    if (n === 'lobby') { app.net.leave(); }
+    if (n === 'online') app.net.leave();
+    if (stack.length > 1) { stack.pop(); if (n === 'lobby' && stack.at(-1) === 'online') { /* keep the name and code */ } render(); }
+  }
+  function render() {
+    const n = stack.at(-1)!; cur = n; refresh = null; capture = null; clearInterval(tick);
+    if (n !== 'fighter' && n !== 'lobby') showChar(null, pick.team);
+    const next = SCREENS[n](); next.dataset.screen = n; if (scr) scr.replaceWith(next); else el.prepend(next); scr = next; el.hidden = false;
+    if (!el.contains(toastEl)) el.append(toastEl);
+    (next.querySelector<HTMLElement>('[autofocus]') ?? next.querySelector<HTMLElement>('[data-main]:not(:disabled)'))?.focus({ preventScroll: true });
+  }
+
+  // ---------- screens
+  const SCREENS: Record<Name, () => HTMLElement> = {
+    home() {
+      const items: [string, string, string, () => void][] = [['Play', 'play', '#a3182b', () => { training = false; go('fighter'); }], ['Online', 'online', '#0c6d54', () => go('online')], ['Training', 'training', '#b9720a', () => { training = true; go('fighter'); }], ['Settings', 'settings', '#23424d', () => go('settings')]];
+      return h('div', { class: 'scr home' }, h('h1', { class: 'logo', 'aria-label': 'Dragon Strike' }, ink('logo')),
+        h('div', { class: 'banners' }, items.map(([t, g, c, fn], i) => h('button', { class: 'banner', autofocus: i === 0, css: { '--c': c, '--i': i }, on: { click: fn } }, h('div', { class: 'cloth' }, h('div', { class: 'in' }, ink('g-' + g), h('b', null, t)))))));
+    },
+
+    fighter() {
+      const left = h('div', { class: 'who' }), right = h('div', { class: 'pows' }), wrap = h('div', { class: 'scr fighter' });
+      const draw = () => {
+        const c = CHARS[pick.char]; wrap.style.setProperty('--chi', c.color); showChar(pick.char, pick.team);
+        left.replaceChildren(h('h2', null, c.name), h('div', { class: 'ttl' }, c.title), h('p', { class: 'bio' }, c.bio), h('div', { class: 'stats' }, ([['Speed', c.speed], ['Shot', c.shot], ['Strength', c.strength], ['Agility', c.agility], ['Control', c.control]] as [string, number][]).flatMap(([n, v]) => [h('span', null, n), h('div', { class: 'bar', role: 'img', 'aria-label': `${Math.round(v * 100)} of 100` }, h('i', { css: { '--v': v } }))])));
+        right.replaceChildren(h('div', { class: 'pow' }, ink('g-' + (c.power === 'dragon' ? 'dragon' : c.power)), h('div', { class: 'when' }, 'With the ball'), h('h3', null, c.powerName), h('p', null, c.powerDesc)), h('div', { class: 'pow' }, h('div', { class: 'when' }, 'Without it'), h('h3', null, c.defName), h('p', null, c.defDesc)));
+      };
+      const teams = h('div', { class: 'teams' }, TEAMS.map((t, i) => h('button', { class: 'card team', 'aria-pressed': String(pick.team === i), css: { color: TEAM_UI[i].ink }, on: { click: (e: Event) => { pick.team = i as Team; save(); pressed(teams, e.currentTarget as Element); draw(); } } }, ink('kit', 'kit'), h('span', { css: { color: 'var(--rice)' } }, t.name))));
+      const roster = h('div', { class: 'roster' }, CHARS.map(c => face(c.id, pick.char === c.id, b => { pick.char = c.id; save(); pressed(roster, b); draw(); })));
+      draw();
+      add(wrap, [top(training ? 'Training' : 'Choose your fighter', teams), h('div', { class: 'split' }, left, right), h('div', { class: 'foot' }, roster, h('div', { class: 'sp' }), training ? cta('Start training', () => run(() => app.training(pick.char))) : cta('Next', () => go('match')))]);
+      return wrap;
+    },
+
+    match() {
+      const st = h('div', { class: 'stadiums' }, STADIUMS.map(s => h('button', { class: 'card stadium', 'aria-pressed': String(pick.stadium === s.id), on: { click: (e: Event) => { pick.stadium = s.id; save(); pressed(st, e.currentTarget as Element); app.previewStadium(s.id).catch(() => {}); } } }, img(`stadium-${s.id}.webp`), h('div', { class: 'shade' }), ink('g-' + s.id), h('b', null, s.name), h('span', null, s.line))));
+      const posName = h('h3', null, 'Your position: ' + POSITIONS[pick.slot].toLowerCase());
+      const pitch = h('div', { class: 'pitch' }, SPOTS.map(([x, y], i) => h('button', { class: 'spot', title: POSITIONS[i], 'aria-label': POSITIONS[i], 'aria-pressed': String(pick.slot === i), css: { left: `${6 + x * 88}%`, top: `${y * 100}%` }, on: { click: (e: Event) => { pick.slot = i; save(); pressed(pitch, e.currentTarget as Element); posName.textContent = 'Your position: ' + POSITIONS[i].toLowerCase(); } } })));
+      const len = h('div', { class: 'row' }, LENGTHS.map(s => h('button', { class: 'card opt', 'aria-pressed': String(pick.duration === s), on: { click: (e: Event) => { pick.duration = s; save(); pressed(len, e.currentTarget as Element); } } }, h('big', null, s / 60), 'min')));
+      const lev = h('div', { class: 'row' }, LEVELS.map((l, i) => h('button', { class: 'card opt', css: { '--s': l.sash }, 'aria-pressed': String(pick.difficulty === i), on: { click: (e: Event) => { pick.difficulty = i as Difficulty; save(); pressed(lev, e.currentTarget as Element); } } }, ink('sash', 'sash'), l.name)));
+      return h('div', { class: 'scr setup' }, top('Match'), h('div', { class: 'body' }, st, h('div', { class: 'opts' }, h('div', { class: 'group' }, posName, pitch), h('div', { class: 'group' }, h('h3', null, 'Length'), len), h('div', { class: 'group' }, h('h3', null, 'Rivals'), lev))),
+        h('div', { class: 'foot' }, h('div', { class: 'sp' }), cta('Kick off', () => run(() => app.playOffline({ ...pick, name: S().name || 'Player' })))));
+    },
+
+    online() {
+      const wrap = h('div', { class: 'scr online' }), room = new URLSearchParams(location.search).get('room')?.toUpperCase() ?? ''; let t0 = 0, err = '', code = room;
+      const name = () => { const n = S().name.trim().slice(0, 16); return n || 'Player'; };
+      const act = async (f: () => Promise<void>) => { err = ''; t0 = performance.now(); ui('confirm'); try { const p = f(); draw(); await p; } catch (e) { err = e instanceof Error && e.message ? e.message : 'Could not connect. Try again.'; ui('error'); } if (cur === 'online') draw(); };
+      let mode = '';
+      const draw = () => {
+        const st = app.net.status, wait = st === 'waking' || st === 'connecting'; if (st === 'lobby' && app.net.lobby) return go('lobby');
+        const m = wait ? 'wait' : 'form' + err; if (m === mode) { if (wait) wake(); return; } mode = m;
+        if (wait) {
+          wrap.replaceChildren(top('Online'), h('div', { class: 'wake' }, h('div', { class: 'enso' }, ink('enso', 'a'), ink('enso', 'b'), ink('g-online', 'g')), h('h3', null, ''), h('p', null, ''))); wake(); return;
+        }
+        const go2 = h('button', { disabled: code.length < 4, on: { click: () => act(() => app.net.join(code, name())) } }, 'Join'), inp = h('input', { value: code, maxlength: 6, placeholder: 'CODE', 'aria-label': 'Room code', autocomplete: 'off', spellcheck: 'false', on: { input: () => { code = inp.value = inp.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); go2.disabled = code.length < 4; }, keydown: (e: KeyboardEvent) => { if (e.key === 'Enter' && code.length >= 4) go2.click(); } } });
+        wrap.replaceChildren(top('Online'), h('div', { class: 'body' },
+          h('div', { class: 'field' }, h('label', { for: 'nm' }, 'Your name'), h('input', { id: 'nm', value: S().name === 'Player' ? '' : S().name, placeholder: 'Player', maxlength: 16, autocomplete: 'off', spellcheck: 'false', css: { width: '22rem' }, on: { input: (e: any) => { S().name = e.target.value.trim() || 'Player'; }, change: () => app.saveSettings() } })),
+          h('div', { class: 'two' }, h('div', { class: 'card big' }, ink('g-play'), h('h3', null, 'Create a room'), h('p', null, 'Up to 10 players. Bots fill the rest.'), h('div', { class: 'end' }, cta('Create', () => act(() => app.net.create(name()))))),
+            h('div', { class: 'card big' }, ink('g-online'), h('h3', null, 'Join friends'), h('p', null, 'Type the code they sent you.'), h('div', { class: 'end code' }, inp, go2))),
+          h('div', { class: 'err', role: 'alert' }, err)));
+        if (room) go2.focus({ preventScroll: true }); else wrap.querySelector<HTMLElement>(S().name === 'Player' ? '#nm' : '.cta')?.focus({ preventScroll: true });
+      };
+      const wake = () => {
+        const s = (performance.now() - (t0 ||= performance.now())) / 1000, k = 1 - Math.exp(-s / 24), b = wrap.querySelector<HTMLElement>('.b'), h3 = wrap.querySelector('h3'), p = wrap.querySelector('p'); if (!b || !h3 || !p) return; b.style.setProperty('--p', k.toFixed(3));
+        const a = s < 2.5 ? 'Connecting' : 'Waking the server', c = s < 2.5 ? '' : s < 60 ? `It naps when nobody plays. Usually ready within a minute. ${Math.floor(s)} s` : 'Taking longer than usual. Still trying.'; if (h3.textContent !== a) h3.textContent = a; if (p.textContent !== c) p.textContent = c;
+      };
+      tick = window.setInterval(() => { if (mode === 'wait') wake(); }, 250); refresh = draw; onErr = m => { err = m; mode = ''; draw(); }; draw(); return wrap;
+    },
+
+    lobby() {
+      const wrap = h('div', { class: 'scr lobby' }); let sig = '';
+      const draw = () => {
+        const L = app.net.lobby; if (!L) { stack = stack.filter(x => x !== 'lobby'); if (!stack.length) stack = ['home', 'online']; render(); return; }
+        const s = JSON.stringify([L, app.net.pid]); if (s === sig) return; sig = s;
+        const fk = (document.activeElement as HTMLElement)?.dataset?.k, me = L.players.find(p => p.pid === app.net.pid), host = !!me?.host, humans = L.players.length, ready = L.players.every(p => p.host || p.ready);
+        if (me) { showChar(null, me.team); wrap.style.setProperty('--chi', CHARS[me.char].color); }
+        const col = (t: Team) => h('div', { class: 'col', css: { '--tc': TEAM_UI[t].ink } }, h('h3', null, TEAMS[t].name), POSITIONS.map((_, i) => slot(L, t, i, L.players.find(p => p.team === t && p.slot === i), me)));
+        const step = (k: string, label: string, prev: () => void, next: () => void) => h('div', { class: 'step' }, host && h('button', { 'aria-label': 'Previous', 'data-k': k + '-', on: { click: prev } }, icon(I.left)), h('b', null, label), host && h('button', { 'aria-label': 'Next', 'data-k': k + '+', on: { click: next } }, icon(I.right)));
+        const cyc = <T,>(a: readonly T[], v: T, d: number) => a[(Math.max(0, a.indexOf(v)) + d + a.length) % a.length], opts = (o: object) => { ui('tick'); app.net.send({ t: 'opts', ...o }); }, ids = STADIUMS.map(x => x.id), lv = [0, 1, 2] as Difficulty[];
+        wrap.replaceChildren(top('Lobby'), h('div', { class: 'cols' }, col(0), h('div', { class: 'mid' }, h('div', { class: 'cd', title: 'Room code' }, L.code), h('button', { class: 'copy', 'data-k': 'copy', on: { click: () => copy(`${location.origin}${location.pathname}?room=${L.code}`) } }, 'Copy invite link'),
+          h('div', { class: 'host' }, step('st', STADIUMS.find(x => x.id === L.stadium)!.name, () => opts({ stadium: cyc(ids, L.stadium, -1) }), () => opts({ stadium: cyc(ids, L.stadium, 1) })), step('ln', `${L.duration / 60} min`, () => opts({ duration: cyc(LENGTHS, L.duration, -1) }), () => opts({ duration: cyc(LENGTHS, L.duration, 1) })), step('df', `${LEVELS[L.difficulty].name} bots`, () => opts({ difficulty: cyc(lv, L.difficulty, -1) }), () => opts({ difficulty: cyc(lv, L.difficulty, 1) })))), col(1)),
+          h('div', { class: 'foot' }, h('div', { class: 'strip' }, CHARS.map(c => face(c.id, me?.char === c.id, () => app.net.send({ t: 'pick', char: c.id })))), h('div', { class: 'sp' }),
+            host ? [humans > 1 && !ready && h('span', { class: 'muted' }, 'Waiting for players'), cta(L.inMatch ? 'Rejoin' : 'Kick off', () => { ui('confirm'); app.net.send({ t: 'start' }); })] : cta(L.inMatch ? 'Join match' : me?.ready ? 'Not ready' : 'Ready', () => { ui('confirm'); app.net.send(L.inMatch ? { t: 'start' } : { t: 'pick', ready: !me?.ready }); })));
+        if (fk) wrap.querySelector<HTMLElement>(`[data-k="${fk}"]`)?.focus({ preventScroll: true });
+      };
+      refresh = draw; onErr = toast; draw(); return wrap;
+    },
+
+    settings() {
+      let tab = store.get('tab', 0); const wrap = h('div', { class: 'scr settings' }), panel = h('div', { class: 'panel', role: 'tabpanel' }); const s = S(), sv = () => app.saveSettings();
+      const range = (label: string, get: () => number, set: (v: number) => void, min: number, max: number, step: number, fmt: (v: number) => string) => { const out = h('span', { class: 'val' }, fmt(get())), i = h('input', { type: 'range', min, max, step, value: get(), 'aria-label': label, css: { '--v': (get() - min) / (max - min) }, on: { input: () => { const v = +i.value; set(v); i.style.setProperty('--v', String((v - min) / (max - min))); out.textContent = fmt(v); sv(); }, change: () => ui('tick') } }); return h('div', { class: 'line' }, h('span', null, label), i, out); };
+      const sw = (label: string, get: () => boolean, set: (v: boolean) => void) => { const b = h('button', { class: 'sw', role: 'switch', 'aria-label': label, 'aria-checked': String(get()), on: { click: () => { set(!get()); b.setAttribute('aria-checked', String(get())); sv(); } } }); return h('div', { class: 'line' }, h('span', null, label), b); };
+      const pct = (v: number) => `${Math.round(v * 100)}%`;
+      const TABS: [string, () => (Node | Node[])[]][] = [
+        ['Graphics', () => { const Q: [Quality | 'auto', string, string][] = [['auto', 'Auto', 'Keeps it smooth'], ['low', 'Low', 'Laptops'], ['medium', 'Medium', 'Balanced'], ['high', 'High', 'Gaming PC'], ['ultra', 'Ultra', 'Everything on']]; const q = h('div', { class: 'quals' }, Q.map(([id, n, d], i) => h('button', { class: 'card qual', 'aria-pressed': String(s.quality === id), on: { click: (e: Event) => { s.quality = id; pressed(q, e.currentTarget as Element); sv(); } } }, h('b', null, n), h('span', null, d), i > 0 && h('div', { class: 'lv' }, [1, 2, 3, 4].map(k => h('i', { class: k <= i ? 'on' : '' })))))); return [q, h('div', { class: 'set' }, sw('Show frame rate', () => s.showFps, v => { s.showFps = v; }))]; }],
+        ['View', () => { const c = h('div', { class: 'cams' }, ([['first', 'First person', 'Through your eyes'], ['wide', 'Wide', 'The whole pitch']] as const).map(([id, n, d]) => h('button', { class: 'card cam', 'aria-pressed': String(s.cam === id), on: { click: (e: Event) => { s.cam = id; pressed(c, e.currentTarget as Element); sv(); } } }, h('b', null, n), h('span', null, d))));
+          return [c, h('div', { class: 'set' }, range('Field of view', () => s.fov, v => { s.fov = v; }, 70, 115, 1, v => `${v}°`), range('Head bob', () => s.headBob, v => { s.headBob = v; }, 0, 1, .05, pct), range('Camera shake', () => s.shake, v => { s.shake = v; }, 0, 1.5, .05, pct), range('Look at the ball', () => s.dribbleView ?? .6, v => { s.dribbleView = v; }, 0, 1, .05, pct), sw('Cinematic moments', () => s.cinematics ?? true, v => { s.cinematics = v; }))]; }],
+        ['Controls', () => [h('div', { class: 'set' }, range('Mouse speed', () => s.sens, v => { s.sens = v; }, .1, 4, .05, v => v.toFixed(2)), range('Gamepad speed', () => s.padSens ?? 1, v => { s.padSens = v; }, .2, 3, .05, v => v.toFixed(2)), sw('Invert look', () => s.invertY, v => { s.invertY = v; }), sw('Tap to sprint', () => s.toggleSprint, v => { s.toggleSprint = v; })), keyList(true)]],
+        ['Sound', () => [h('div', { class: 'set', css: { 'grid-template-columns': '34rem' } }, ([['Everything', 'master'], ['Effects', 'sfx'], ['Crowd', 'crowd'], ['Music', 'music']] as const).map(([n, k]) => range(n, () => s.vol[k], v => { s.vol[k] = v; app.audio.setVolumes(s.vol); }, 0, 1, .05, pct)))]],
+      ];
+      const tabs = h('div', { class: 'tabs', role: 'tablist' }, TABS.map(([n], i) => h('button', { role: 'tab', 'aria-selected': String(tab === i), autofocus: tab === i, on: { click: () => { tab = i; store.set('tab', i); draw(); } } }, n)));
+      const draw = () => { [...tabs.children].forEach((b, i) => b.setAttribute('aria-selected', String(i === tab))); panel.replaceChildren(); add(panel, TABS[tab][1]()); panel.scrollTop = 0; };
+      draw(); add(wrap, [top('Settings'), h('div', { class: 'body' }, tabs, panel)]); return wrap;
+    },
+
+    controls: () => h('div', { class: 'scr settings' }, top('Controls'), h('div', { class: 'body', css: { 'grid-template-columns': '1fr' } }, h('div', { class: 'panel' }, keyList(false)))),
+
+    pause() {
+      const d = (data ?? {}) as { online?: boolean; training?: boolean }, li = (t: string, fn: () => void, first = false) => h('button', { class: 'li' + (first ? ' first' : ''), autofocus: first, on: { click: fn } }, t);
+      return h('div', { class: 'scr pause' }, h('h2', null, d.online ? 'Still playing' : 'Paused'), li('Resume', () => { ui('confirm'); app.resume(); }, true), li('Controls', () => go('controls')), li('Settings', () => go('settings')), li(d.training ? 'End training' : 'Leave match', () => app.leaveMatch()));
+    },
+
+    end() {
+      const d = data as EndData | null; if (!d?.state) return h('div', { class: 'scr end' }, h('div', { class: 'foot' }, cta('Continue', () => app.leaveMatch())));
+      const { state: s, setup, me } = d, [a, b] = s.score, my = me >= 0 ? s.players[me].team : 0, res = a === b ? 0 : (a > b ? 0 : 1) === my ? 1 : -1, watch = me < 0;
+      const title = watch ? 'Full time' : res > 0 ? 'Victory' : res < 0 ? 'Defeat' : 'Draw', m = mvp(s), M = s.players[m], C = CHARS[M.char], nm = (i: number) => i < 0 ? 'Unknown' : setup.slots[i]?.name ?? '', saves = (t: number) => s.players.reduce((n, p) => n + (p.team === t ? p.saves : 0), 0), pt = record.poss[0] + record.poss[1] || 1, ps = Math.round(record.poss[0] / pt * 100);
+      const steals = (t: number) => record.steals.slice(t * TEAM_SIZE, t * TEAM_SIZE + TEAM_SIZE).reduce((x, y) => x + y, 0), cmp = (n: string, x: number, y: number, u = '') => h('div', { class: 'cmp' }, h('b', null, x + u), h('span', null, n), h('b', null, y + u), h('div', { class: 'br', css: { '--v': x + y ? Math.min(.97, Math.max(.03, x / (x + y))) : .5 } }));
+      const bits = [M.goals && `${M.goals} goal${M.goals > 1 ? 's' : ''}`, M.assists && `${M.assists} assist${M.assists > 1 ? 's' : ''}`, M.saves && `${M.saves} save${M.saves > 1 ? 's' : ''}`].filter(Boolean).join(', ');
+      const online = d.online ?? false, L = app.net.lobby, host = !online || !!L?.players.find(p => p.pid === app.net.pid)?.host;
+      return h('div', { class: 'scr end', css: { '--rc': watch || !res ? 'var(--rice)' : res > 0 ? 'var(--saffron)' : '#ff7f8c' } }, h('div', { class: 'res' }, ink('g-' + (res > 0 ? 'win' : res < 0 ? 'lose' : 'draw')), h('h2', null, title)),
+        h('div', { class: 'fin' }, h('i', { css: { background: TEAM_UI[0].ink } }), TEAMS[0].name, h('big', null, a), h('big', { class: 'muted' }, ':'), h('big', null, b), TEAMS[1].name, h('i', { css: { background: TEAM_UI[1].ink } })),
+        h('div', { class: 'body' }, h('div', null, h('h3', null, 'Goals'), h('div', { class: 'goals' }, record.goals.length ? record.goals.slice(-8).map(g => h('div', null, h('time', null, clock2(g.at)), h('b', { css: { color: TEAM_UI[g.team].ink } }, nm(g.who) + (g.own ? ' (own goal)' : '')), h('span', null, g.power !== 'none' ? CHARS.find(c => c.power === g.power)!.powerName : `${Math.round(g.speed * 3.6)} km/h`))) : h('p', { class: 'muted' }, 'No goals. Both keepers can sleep well.'))),
+          h('div', null, cmp('Possession', ps, 100 - ps, '%'), cmp('Shots', record.shots[0], record.shots[1]), cmp('Saves', saves(0), saves(1)), cmp('Steals', steals(0), steals(1)), cmp('Chi powers', record.powers[0], record.powers[1])),
+          h('div', null, h('h3', null, 'Player of the match'), h('div', { class: 'card mvp', css: { '--chi': C.color } }, ink('g-' + C.power), img(`char-${M.char}.webp`), h('div', { class: 'shade' }), h('b', null, nm(m)), h('span', null, bits || C.title)))),
+        h('div', { class: 'foot' }, h('button', { class: 'txt', on: { click: () => app.leaveMatch() } }, online ? 'Leave room' : 'Main menu'), h('div', { class: 'sp' }), host ? cta('Rematch', () => { ui('confirm'); if (online) app.net.send({ t: 'again' }); else run(() => app.playOffline({ ...pick, name: S().name || 'Player' })); }) : h('span', { class: 'muted' }, 'The host can start a rematch')));
+    },
+
+    loading() {
+      const d = (data ?? {}) as { stadium?: StadiumId; title?: string }, st = STADIUMS.find(x => x.id === (d.stadium ?? pick.stadium))!, w = h('div', { class: 'scr load', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100 });
+      w.style.backgroundImage = `url(${asset(`stadium-${st.id}.webp`)})`; add(w, [h('h2', null, d.title ?? st.name), h('p', { class: 'tip' }, TIPS[Math.floor(Math.random() * TIPS.length)]), h('div', { class: 'stroke' }, ink('stroke', 'a'), ink('stroke', 'b'))]); return w;
+    },
+  };
+
+  // ---------- parts
+  function face(id: CharId, on: boolean, fn: (b: Element) => void) { const c = CHARS[id]; return h('button', { class: 'card face', title: c.powerName, 'aria-pressed': String(on), 'data-k': 'c' + id, css: { '--chi': c.color }, on: { click: (e: Event) => fn(e.currentTarget as Element) } }, ink('g-' + c.power), img(`char-${id}.webp`), h('div', { class: 'shade' }), c.name); }
+  function slot(L: LobbyState, t: Team, i: number, p: LobbyPlayer | undefined, me: LobbyPlayer | undefined) {
+    const c = CHARS[p?.char ?? defaultChar(i)], mine = !!p && p.pid === me?.pid, av = h('div', { class: 'av' }, ink('g-' + c.power)); av.style.backgroundImage = `url(${asset(`char-${c.id}.webp`)})`;
+    return h('button', { class: `card slot${p ? '' : ' bot'}${mine ? ' me' : ''}`, 'data-k': `s${t}${i}`, disabled: !!p && !mine, css: { '--chi': c.color }, on: { click: () => { if (!p) app.net.send({ t: 'pick', team: t, slot: i }); } } }, av, h('div', { class: 'nm' }, h('b', null, p ? p.name : 'Bot'), h('span', null, p ? `${POSITIONS[i]}, ${c.name}` : POSITIONS[i])), p ? h('span', { class: 'rdy' }, p.host ? 'Host' : p.ready ? 'Ready' : '') : h('span', { class: 'take' }, 'Take spot'));
+  }
+  function keyList(edit: boolean) {
+    const box = h('div', { class: 'keys' }), groups = [...new Set(ACTIONS.map(a => a.group))];
+    const draw = () => box.replaceChildren(...groups.map(g => h('div', { class: 'kgrp' }, h('h3', null, g), ACTIONS.filter(a => a.group === g && (edit ? !a.fixed : a.id !== 'perf' && boundTo(S().keys, a.id))).map(a => {
+      const lab = keyLabel(boundTo(S().keys, a.id)); if (!edit) return h('div', { class: 'krow' }, h('span', null, a.label), h('span', { class: 'key' }, lab));
+      const b = h('button', { class: 'key', 'aria-label': `${a.label}: ${lab}`, on: { click: (ev: Event) => { ev.stopPropagation(); if (capture) return; b.classList.add('wait'); b.textContent = 'Press a key'; capture = (e, code) => { e.preventDefault(); capture = null; if (code !== 'Escape') bind(a.id, code); draw(); (box.querySelector(`[data-a="${a.id}"]`) as HTMLElement | null)?.focus(); }; } } }, lab); b.dataset.a = a.id; return h('div', { class: 'krow' }, h('span', null, a.label), b);
+    }))), ...(edit ? [h('button', { class: 'txt', css: { padding: '0' }, on: { click: () => { S().keys = {}; app.saveSettings(); draw(); } } }, 'Reset keys')] : []));
+    draw(); return box;
+  }
+  function bind(a: Action, code: string) { const k = { ...S().keys }; for (const o of ACTIONS) if (o.id !== a && !o.fixed && boundTo(k, o.id) === code) k[o.id] = ''; if (DEFAULT_KEYS[a] === code) delete k[a]; else k[a] = code; S().keys = k; app.saveSettings(); ui('confirm'); }
+  async function copy(t: string) { try { await navigator.clipboard.writeText(t); toast('Invite link copied'); ui('confirm'); } catch { const i = h('input', { value: t }); document.body.append(i); i.select(); const ok = document.execCommand('copy'); i.remove(); toast(ok ? 'Invite link copied' : t); } }
+  async function run(f: () => Promise<void>) { if (busy) return; busy = true; ui('confirm'); try { await f(); } catch (e) { console.error(e); toast('Could not start the match. Try again.'); } finally { busy = false; } }
+
+  // ---------- input: mouse sounds, arrows, Esc
+  el.addEventListener('pointerover', e => { const b = (e.target as Element).closest?.('button:not(:disabled)'); if (b && !b.contains(e.relatedTarget as Node)) ui('hover'); });
+  el.addEventListener('click', e => { const b = (e.target as Element).closest?.('button'); if (b && !b.matches('.back,.cta,.li.first')) ui('click'); });
+  el.addEventListener('contextmenu', e => e.preventDefault());
+  addEventListener('mousedown', e => { if (capture) { e.stopPropagation(); capture(e, 'Mouse' + e.button); } }, true);
+  addEventListener('wheel', e => { if (capture) capture(e, e.deltaY < 0 ? 'WheelUp' : 'WheelDown'); }, { capture: true, passive: false });
+  addEventListener('keydown', e => {
+    if (el.hidden) return; if (capture) { e.stopImmediatePropagation(); capture(e, e.code); return; }
+    const a = document.activeElement as HTMLInputElement | null, typing = a?.tagName === 'INPUT' && a.type !== 'range';
+    if (e.code === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); if (typing) a!.blur(); if (cur !== 'home' && cur !== 'loading' && cur !== 'end') back(); return; }
+    if (typing) { e.stopPropagation(); if (e.code !== 'ArrowDown' && e.code !== 'ArrowUp') return; }
+    const d = ({ ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] } as Record<string, number[]>)[e.code]; if (!d || (a?.type === 'range' && d[0])) return; e.preventDefault(); move(d[0], d[1]);
+  }, true);
+  function move(dx: number, dy: number) {
+    const all = [...el.querySelectorAll<HTMLElement>('button:not(:disabled),input')].filter(x => x.offsetParent !== null), a = document.activeElement as HTMLElement; if (!all.includes(a)) { all[0]?.focus(); return; }
+    const r = a.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2; let best: HTMLElement | null = null, bd = 1e9;
+    for (const x of all) { if (x === a) continue; const q = x.getBoundingClientRect(), nx = Math.max(q.left, Math.min(cx, q.right)), ny = Math.max(q.top, Math.min(cy, q.bottom)), ex = q.left + q.width / 2 - cx, ey = q.top + q.height / 2 - cy, along = dx ? ex * dx : ey * dy; if (along < 4) continue; const side = dx ? Math.abs(ny - cy) : Math.abs(nx - cx), dist = (dx ? Math.abs(nx - cx) : Math.abs(ny - cy)) + side * 2.6 + along * .15; if (dist < bd) { bd = dist; best = x; } }
+    if (best) { best.focus(); ui('hover'); }
+  }
+
+  // ---------- network
+  let onErr: (m: string) => void = toast;
+  app.net.on(() => { if (el.hidden) return; if (cur === 'online' || cur === 'lobby') refresh?.(); else if (cur === 'end' && data) { /* host flag may change */ } });
+  app.net.onError(m => { if (cur === 'online' || cur === 'lobby') onErr(m); else toast(m); });
+  let deep = !!new URLSearchParams(location.search).get('room');
+
+  return {
+    get visible() { return !el.hidden; }, toast,
+    show(which, d) {
+      data = d ?? null; onErr = toast;
+      if (which === 'home') { stack = ['home']; if (deep) { deep = false; stack.push('online'); } }
+      else if (which === 'lobby') stack = ['home', 'online', 'lobby'];
+      else if (which === 'online') stack = ['home', 'online'];
+      else if (which === 'pause' || which === 'end' || which === 'loading') stack = [which];
+      else stack.push(which);
+      render();
+    },
+    hide() { el.hidden = true; cur = ''; clearInterval(tick); preview = null; scr?.remove(); scr = null; (document.activeElement as HTMLElement | null)?.blur?.(); },
+    progress(k, label) { if (cur !== 'loading') { data ??= {}; stack = ['loading']; render(); } scr!.setAttribute('aria-valuenow', String(Math.round(k * 100))); if (label) scr!.setAttribute('aria-valuetext', label); scr!.querySelector<HTMLElement>('.b')?.style.setProperty('--p', Math.min(1, k).toFixed(3)); },
+  };
+}
+export type { Settings };
