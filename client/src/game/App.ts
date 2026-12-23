@@ -89,7 +89,7 @@ export class App implements IApp {
     if (c === null) { this.dropHero(); return; }
     void this.players.load().then(() => {
       if (seq !== this.heroSeq || this.state !== 'menu') return; this.dropHero(); this.hero = this.players.showcase(c, team);
-      const o = this.hero.object; o.position.set(0, 0, 6); if (!o.parent) this.engine.scene.add(o); this.hero.play('idle');
+      const o = this.hero.object; o.position.set(0, 0, 6); if (!o.parent) this.engine.scene.add(o); this.hero.play(this.heroW.x > 0.5 ? 'power' : 'idle');
     }).catch(e => console.error('[previewChar]', e));
   }
   private dropHero() { if (!this.hero) return; this.hero.object.removeFromParent(); this.hero.dispose(); this.hero = null; }
@@ -99,7 +99,7 @@ export class App implements IApp {
     const f = this.menuFrame ??= { dt, simDt: dt, time: 0, state: menuState(), me: -1 }; f.dt = f.simDt = dt; f.time = this.menuT;
     if (this.heroW.x < 0.999) st.menuCamera(this.menuT, cam);
     const k = this.heroW.to(this.hero ? 1 : 0, dt);
-    if (k > 0.001) { this.menuPose.from(cam); const h = this.heroPose, sw = Math.sin(this.menuT * 0.35) * 0.12; h.p.set(0.55 + sw, 1.32, 9.5); h.lookAt(0.55, 1.02, 6); h.fov = 36; this.menuPose.blend(h, k).apply(cam); cam.updateMatrixWorld(); }
+    if (k > 0.001) { this.menuPose.from(cam); const h = this.heroPose, sw = Math.sin(this.menuT * 0.35) * 0.12; h.p.set(sw * 3, 1.25, 10.1); h.lookAt(0, 0.93, 6); h.fov = 34; this.menuPose.blend(h, k).apply(cam); cam.updateMatrixWorld(); }
     this.hero?.update(dt); try { st.update(f, cam); this.audio.update(f, cam); } catch (e) { if (!this.menuErr) { this.menuErr = true; console.error('[menu]', e); } }
   }
   private menuErr = false;
