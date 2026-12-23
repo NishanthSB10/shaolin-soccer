@@ -7,9 +7,11 @@ import { NetClient } from '../../client/src/net/NetClient';
 import type { IMatchSession } from '../../client/src/contracts';
 
 export interface Link { rtt: number; jitter: number; loss: number }
-export function badNetwork(target: number, link: Link): Promise<{ port: number; close(): void }> {
+export function badNetwork(target: number, link: Link): Promise<{ port: number; close(): void; cut(on: boolean): void }> {
   const http = createServer((_q, r) => { r.end('ok'); }), wss = new WebSocketServer({ server: http }); http.listen(0, '127.0.0.1');
+  let down = false;
   wss.on('connection', c => {
+    if (down) { c.terminate(); return; }
     const up = new WS(`ws://127.0.0.1:${target}/ws`), wait: [RawData, boolean][] = [];
     const pipe = (to: WS) => { // one direction
       let last = 0; const q: [number, RawData, boolean][] = []; let timer: NodeJS.Timeout | null = null;
@@ -21,7 +23,7 @@ export function badNetwork(target: number, link: Link): Promise<{ port: number; 
     c.on('message', (d, b) => (up.readyState === 1 ? toUp(d, b) : wait.push([d, b]))); up.on('message', toC);
     const hang = (w: WS) => setTimeout(() => w.close(), link.rtt * 2 + link.jitter + 50); c.on('close', () => hang(up)); up.on('close', () => hang(c)); c.on('error', () => {}); up.on('error', () => {});
   });
-  return new Promise(r => http.on('listening', () => r({ port: (http.address() as AddressInfo).port, close: () => { for (const c of wss.clients) c.terminate(); wss.close(); http.close(); http.closeAllConnections(); } })));
+  return new Promise(r => http.on('listening', () => r({ port: (http.address() as AddressInfo).port, cut: on => { down = on; if (on) for (const c of wss.clients) c.terminate(); }, close: () => { for (const c of wss.clients) c.terminate(); wss.close(); http.close(); http.closeAllConnections(); } })));
 }
 
 /** A restless human: runs at the ball with mouse-like turning, sprints, jumps, shoots, passes, slides. */

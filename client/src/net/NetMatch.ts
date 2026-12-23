@@ -24,6 +24,9 @@ export class NetMatch implements IMatchSession {
   /** debugging / tests: called after every rollback with the correction in metres */
   onCorrection: ((me: number, ball: number, tick: number) => void) | null = null;
 
+  /** NetClient: somebody's body changed hands */
+  onSlots: (() => void) | null = null;
+
   private match: Match;
   private ring: MatchState[]; private mine: PlayerInput[] = Array.from({ length: RING }, blankInput); private shiftAt = new Float64Array(RING);
   private inputs: PlayerInput[] = Array.from({ length: NUM_PLAYERS }, blankInput);
@@ -60,6 +63,8 @@ export class NetMatch implements IMatchSession {
   receive(b: Uint8Array): void {
     const s = this.snaps[this.which]; if (!decodeSnapshot(b, s)) return;
     this.lastRecv = now(); this.pending = s; this.which ^= 1;
+    let moved = false; for (let i = 0; i < NUM_PLAYERS; i++) { const o = this.setup.slots[i], bot = s.s.players[i].bot; if (o.bot !== bot) { o.bot = bot; moved = true; } }
+    if (moved) this.onSlots?.();                                                 // who plays is part of every snapshot: a lost 'slot' message heals by itself
     for (const e of s.ev) if (this.told.length < 200 || e.t === 'goal') this.told.push(e);
     if (s.ack > 0 && s.s.tick - s.ack < MAX_LEAD) {
       this.margins.push(s.margin - this.shiftAt[s.ack & (RING - 1)]); if (this.margins.length > 75) this.margins.shift();

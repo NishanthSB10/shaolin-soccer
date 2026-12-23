@@ -1,4 +1,4 @@
-import { PROTOCOL, RECONNECT_GRACE_MS, type ClientMsg, type LobbyState, type ServerMsg } from '@ds/shared';
+import { CHARS, PROTOCOL, RECONNECT_GRACE_MS, TEAM_SIZE, type ClientMsg, type LobbyState, type ServerMsg } from '@ds/shared';
 import type { IMatchSession, INet } from '../contracts';
 import { NetMatch, type NetLink } from './NetMatch';
 import { envServerUrl, resolveServerUrl, type ServerUrls } from './url';
@@ -130,6 +130,11 @@ export class NetClient implements INet {
   /** Tests: cut the cable. */
   debugDrop(): void { const w = this.ws; if (w) { w.onclose = null; w.close(); this.gone(); } }
 
+  /** Names follow from the lobby (seats are locked during a match), so they too survive a lost 'slot' message. */
+  private names(): void {
+    const n = this.match, L = this.lobby; if (!n || !L) return;
+    n.setup.slots.forEach((o, i) => { const p = L.players.find(q => q.team * TEAM_SIZE + q.slot === i); if (p) { if (!o.bot || p.connected === false) o.name = p.name; } else if (o.bot) o.name = CHARS[o.char].name; });
+  }
   private incoming(d: unknown): void {
     this.lastRecv = performance.now();
     if (typeof d !== 'string') { const b = new Uint8Array(d as ArrayBuffer); this.bytesIn += b.length + 4; this.match?.receive(b); return; }
@@ -141,11 +146,11 @@ export class NetClient implements INet {
         this.lobby = m.lobby; this.tries = 0; if (!m.lobby.inMatch) this.endMatch();
         this.set(this.match ? 'match' : 'lobby'); this.waiter?.ok(); return;
       }
-      case 'lobby': this.lobby = m.lobby; this.tell(); return;
+      case 'lobby': this.lobby = m.lobby; this.names(); this.tell(); return;
       case 'match': {
         const old = this.match;
         if (old && old.setup.seed === m.setup.seed) { old.resync(m.setup, m.you, m.state); this.set('match'); return; }
-        old?.dispose(); const n = this.match = new NetMatch(m.setup, m.you, m.state, this.link); this.set('match'); for (const f of [...this.starts]) f(n); return;
+        old?.dispose(); const n = this.match = new NetMatch(m.setup, m.you, m.state, this.link); n.onSlots = () => { this.names(); this.tell(); }; this.set('match'); for (const f of [...this.starts]) f(n); return;
       }
       case 'slot': { const s = this.match?.setup.slots[m.id]; if (s) { s.bot = m.bot; s.name = m.name; this.tell(); } return; }
       case 'chat': for (const f of [...this.chats]) f(m.id, m.who); return;

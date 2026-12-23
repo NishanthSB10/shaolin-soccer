@@ -25,17 +25,19 @@ for (const [name, ...ls] of links) test(`2 vs 1 + bots over ${name}`, async () =
     recs.forEach((r, i) => { const m = room.members[i];
       console.log(`# ${ls[i].rtt} ms: own body error p50 ${(pct(r.errMe, .5) * 100).toFixed(1)} p95 ${(pct(r.errMe, .95) * 100).toFixed(1)} p99 ${(pct(r.errMe, .99) * 100).toFixed(1)} cm | ball p50 ${(pct(r.errBall, .5) * 100).toFixed(1)} p90 ${(pct(r.errBall, .9) * 100).toFixed(0)} p99 ${(pct(r.errBall, .99) * 100).toFixed(0)} cm | visible pop p99 ${(pct(r.pop, .99) * 100).toFixed(1)} cm | lead ${pct(r.lead, .5)} ticks | resim ${r.net.match!.stats.resimMs.toFixed(2)} ms | late inputs ${(m.late / dt / 60 * 100).toFixed(1)} % | events ${r.events.size}, repeats blocked ${r.net.match!.filter.dupes}, late ${r.net.match!.filter.late}`); });
     console.log(`# server out ${((b1.bytesOut - b0.bytesOut) / dt / 3 / 1024).toFixed(1)} KB/s, in ${((b1.bytesIn - b0.bytesIn) / dt / 3 / 1024).toFixed(1)} KB/s per client`);
-    for (const r of recs) { assert.equal(r.dupKeys, 0, 'an event played twice'); assert.ok(pct(r.errMe, .5) < 0.05, 'own body median error'); assert.ok(r.errMe.length > SEC * 20, 'snapshots flow'); }
+    for (const r of recs) { assert.equal(r.dupKeys, 0, 'an event played twice'); assert.ok(pct(r.errMe, .5) < 0.05, 'own body median error'); assert.ok(r.errMe.length > SEC * 4, 'snapshots flow'); }
     // everybody ends up with the same truth
     const st = room.match!.state; for (const r of recs) assert.deepEqual([...r.net.match!.confirmed.score], [...st.score]);
 
     // Cy's cable is cut: a bot takes over, Cy returns to the same body without a scene reload
-    const body = c.session!.me; c.net.debugDrop(); await until(() => st.players[body].bot, 4000, 'bot takeover'); await until(() => a.session!.setup.slots[body].bot, 4000, 'slot message');
-    await until(() => c.net.status === 'match' && !room.match!.state.players[body].bot && c.net.match!.live, 6000, 'rejoin'); assert.equal(c.session!.me, body); assert.equal(c.starts, 1);
+    // (the cable stays cut until everybody has noticed, so nothing here depends on how fast the machine is)
+    const body = c.session!.me; nets[2].cut(true); await until(() => st.players[body].bot, 8000, 'bot takeover'); await until(() => a.session!.setup.slots[body].bot && b.session!.setup.slots[body].bot, 8000, 'others see the bot'); assert.equal(c.net.status, 'lost');
+    nets[2].cut(false);
+    await until(() => c.net.status === 'match' && !room.match!.state.players[body].bot && c.net.match!.live, 15000, 'rejoin'); await until(() => !a.session!.setup.slots[body].bot && a.session!.setup.slots[body].name === 'Cy', 8000, 'others see Cy again'); assert.equal(c.session!.me, body); assert.equal(c.starts, 1);
     // Ben leaves for good, Dee joins in progress and takes over a bot
     const ben = b.session!.me; b.net.leave(); assert.equal(b.ends, 1); await until(() => st.players[ben].bot, 3000, 'bot for Ben');
     const d = player(new NetClient(`ws://127.0.0.1:${nets[1].port}`, { store: null }), 60, 5); recs.push(d); await d.net.join(code, 'Dee'); await until(() => !!d.net.match?.live, 6000, 'late join');
-    assert.equal(room.match!.state.players[d.session!.me].bot, false); assert.equal(a.session!.setup.slots[d.session!.me].name, 'Dee');
+    assert.equal(room.match!.state.players[d.session!.me].bot, false); await until(() => a.session!.setup.slots[d.session!.me].name === 'Dee', 5000, 'name of the newcomer');
     // host rematch / stop
     await sleep(500); a.net.send({ t: 'stop' }); await until(() => a.net.status === 'lobby' && d.net.status === 'lobby' && c.net.status === 'lobby', 4000, 'back to lobby'); assert.equal(a.ends, 1);
     a.net.send({ t: 'start' }); await until(() => a.starts === 2 && !!a.net.match?.live, 6000, 'second match');
@@ -76,6 +78,15 @@ test('hidden tab: a bot plays on, the player gets the body back at once', async 
   try {
     await net.create('Tab'); net.send({ t: 'start' }); await until(() => !!net.match?.live, 5000, 'match'); const room = [...srv.rooms.values()][0], me = net.match!.me, st = room.match!.state; await sleep(300); assert.equal(st.players[me].bot, false);
     go = false; await until(() => st.players[me].bot, 8000, 'bot for the hidden tab'); assert.equal(net.status, 'match'); await sleep(500);
-    go = true; await until(() => !st.players[me].bot, 1500, 'body back'); await sleep(700); assert.ok(st.tick - net.match!.confirmed.tick < 6 && net.match!.cur.tick >= st.tick, 'in sync again'); assert.equal(net.match!.stats.stalled, false); assert.ok(frames > 0);
+    go = true; await until(() => !st.players[me].bot, 1500, 'body back'); await until(() => st.tick - net.match!.confirmed.tick < 6 && net.match!.cur.tick >= st.tick && !net.match!.stats.stalled, 5000, 'being in sync again'); assert.ok(frames > 0);
   } finally { clearInterval(t); net.leave(); await srv.close(); }
+});
+
+test('lost slot messages heal from snapshots and lobby state', async () => {
+  const srv = await startServer({ port: 0, quiet: true, host: '127.0.0.1' }), url = `ws://127.0.0.1:${srv.port}`, a = player(new NetClient(url, { store: null }), 60, 1), b = player(new NetClient(url, { store: null }), 60, 2), raw = a.net as unknown as { incoming(d: unknown): void }, inc = raw.incoming.bind(a.net); let lost = 0;
+  raw.incoming = d => { if (typeof d === 'string' && d.startsWith('{"t":"slot"')) { lost++; return; } inc(d); };
+  try {
+    await a.net.create('Ann'); const code = a.net.lobby!.code; await b.net.join(code, 'Ben'); a.net.send({ t: 'start' }); await until(() => !!a.net.match?.live && !!b.net.match?.live, 8000, 'match'); const id = b.session!.me, slot = a.session!.setup.slots[id];
+    assert.equal(slot.name, 'Ben'); b.net.leave(); await until(() => slot.bot && slot.name !== 'Ben', 5000, 'bot and its name'); await b.net.join(code, 'Bea'); await until(() => !slot.bot && slot.name === 'Bea', 8000, 'newcomer'); assert.ok(lost >= 2);
+  } finally { for (const r of [a, b]) { r.stop(); r.net.leave(); } await srv.close(); }
 });

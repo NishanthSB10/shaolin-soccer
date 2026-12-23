@@ -20,7 +20,7 @@ export function startServer(opts: ServerOptions = {}): Promise<RunningServer> {
   const log = opts.quiet ? () => {} : (...a: unknown[]) => console.log(new Date().toISOString(), ...a);
   const maxPerIp = opts.maxPerIp ?? 24, maxSockets = opts.maxSockets ?? 300, maxRooms = opts.maxRooms ?? 40, graceMs = opts.graceMs ?? RECONNECT_GRACE_MS, beat = opts.heartbeatMs ?? 15_000;
   const rooms = new Map<string, Room>(), byToken = new Map<string, Member>(), conns = new Set<Conn>(), perIp = new Map<string, number>();
-  let bytesIn = 0, bytesOut = 0; const started = Date.now(), out = (n: number) => { bytesOut += n; };
+  let bytesIn = 0, bytesOut = 0, stopped = false; const started = Date.now(), out = (n: number) => { bytesOut += n; };
   const matches = () => { let n = 0; for (const r of rooms.values()) if (r.match) n++; return n; };
 
   const http = createServer((req, res) => {
@@ -71,7 +71,7 @@ export function startServer(opts: ServerOptions = {}): Promise<RunningServer> {
   function closed(c: Conn): void {
     if (!conns.delete(c)) return; if (c.idle) clearTimeout(c.idle);
     const n = (perIp.get(c.ip) ?? 1) - 1; if (n > 0) perIp.set(c.ip, n); else perIp.delete(c.ip);
-    const m = c.m; if (!m || m.ws !== c.ws) return; // already on a newer socket
+    const m = c.m; if (stopped || !m || m.ws !== c.ws) return; // shutting down, or already on a newer socket
     m.ws = null; m.ping = 0; m.dropTimer = setTimeout(() => drop(m), graceMs);
     if (m.host) m.hostTimer = setTimeout(() => { if (!m.connected && m.host) m.room?.migrateHost(); }, Math.min(8000, graceMs));
     m.room?.onDisconnect(m);
@@ -156,7 +156,7 @@ export function startServer(opts: ServerOptions = {}): Promise<RunningServer> {
 
   // One clock for all rooms, self-correcting: 30 wakes a second, 2 ticks + 1 snapshot each. It sleeps while no match runs.
   // With three or more matches it wakes 20 times (3 ticks each) so that the free plan's tenth of a CPU stretches further; clients adapt by themselves.
-  let next = performance.now(), timer: NodeJS.Timeout, stopped = false;
+  let next = performance.now(), timer: NodeJS.Timeout;
   const wake = () => {
     if (stopped) return;
     const now = performance.now(); let busy = 0;
