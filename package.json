@@ -9,7 +9,7 @@
     "build:server": "npm run build -w server",
     "start": "node server/dist/index.js",
     "typecheck": "tsc -p client --noEmit && tsc -p server --noEmit",
-    "test": "tsx --test shared/test/*.test.ts"
+    "test": "tsx --tsconfig server/tsconfig.json --test shared/test/*.test.ts server/test/*.test.ts"
   },
   "engines": { "node": ">=20" }
 }
