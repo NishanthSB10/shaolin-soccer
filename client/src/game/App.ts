@@ -23,14 +23,14 @@ export class App implements IApp {
 
   constructor(canvas: HTMLCanvasElement, root: HTMLElement) {
     this.engine = new Engine(canvas); this.input = new Input(canvas, () => this.settings); this.perf = new Perf(root); this.overlay = new Overlay(root);
-    this.net = new Net.NetClient();
+    this.net = new Net.NetClient(import.meta.env.DEV ? query.get('server') : null);
     this.hud = createHud(root); this.menu = createMenu(root, this);
     const self = this; this.hostRef = { engine: this.engine, input: this.input, hud: this.hud, audio: this.audio, players: this.players, overlay: this.overlay, perf: this.perf, get settings() { return self.settings; }, onEnd: s => this.matchOver(s) };
     this.apply(); const q = query.get('q') as Quality | null; if (q) this.engine.setQuality(q);
     this.input.onAction = (a, down) => this.action(a, down); this.input.onRelease = () => this.pause(); this.input.onWheel = d => this.scene?.rig.wheel(d);
     const gesture = () => { this.audio.init(); this.audio.setVolumes(this.settings.vol); this.audio.music(this.state === 'match' ? 'match' : 'menu'); removeEventListener('pointerdown', gesture, true); removeEventListener('keydown', gesture, true); };
     addEventListener('pointerdown', gesture, true); addEventListener('keydown', gesture, true);
-    addEventListener('keydown', e => { if (e.code === 'F3' && !this.input.active) { e.preventDefault(); this.perf.toggle(); } });
+    addEventListener('keydown', e => { if (e.code === 'F3' && !this.input.active) { e.preventDefault(); this.perf.toggle(); } if (e.code === 'F11' && !e.repeat) { e.preventDefault(); this.toggleFullscreen(); } });
     document.addEventListener('visibilitychange', () => { this.pacer.reset(); if (document.hidden && this.scene && !this.scene.session.online) this.pause(); });
     let lost = 0; canvas.addEventListener('webglcontextlost', () => { this.pause(); lost = window.setTimeout(() => notice('The graphics driver restarted', 'The browser lost its connection to the graphics card. Reload to carry on; your settings are kept.', ['Reload', () => location.reload()]), 2500); });
     canvas.addEventListener('webglcontextrestored', () => { clearTimeout(lost); document.querySelector('.g-full')?.remove(); });      // the engine rebuilds itself
@@ -54,6 +54,13 @@ export class App implements IApp {
     const sc = this.scene; if (sc && this.state === 'match') sc.rig.setMode(s.cam, sc.session.me);
   }
   saveSettings() { storeSettings(this.settings); this.apply(); }
+
+  toggleFullscreen() {
+    const kb = (navigator as unknown as { keyboard?: { lock?(k: string[]): Promise<void>; unlock?(): void } }).keyboard;
+    if (document.fullscreenElement) { kb?.unlock?.(); void document.exitFullscreen(); return; }
+    // with the key locked, Esc reaches the game (pause menu) instead of throwing the player out of fullscreen
+    void document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => kb?.lock?.(['Escape'])).catch(() => { /* refused: stay windowed */ });
+  }
 
   // ------------------------------------------------------------------------------------ frame loop
   private loop = (ts: number) => {

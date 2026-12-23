@@ -1,0 +1,18 @@
+// server: PORT=8799 npx tsx server/src/index.ts ; then node tools/shot.mjs --port 5287 --query "q=low&server=http://localhost:8799" client/src/game/test/online.mjs
+// Two browsers pages (host + guest) in one room: start, play, pause overlay, hidden-page behaviour, rematch, leave.
+export default async ({ page, browser, shot, log }) => {
+  const url = page.url(), p2 = await (await browser.newContext({ viewport: { width: 480, height: 270 } })).newPage(); p2.on('pageerror', e => log('P2 ERROR', e.message)); await p2.goto(url); const P = [page, p2];
+  for (const p of P) { await p.waitForFunction(() => window.__app, null, { timeout: 120000 }); await p.evaluate(() => { const e = __app.engine; window.__draw = e.render.bind(e); }); }
+  const code = await page.evaluate(async () => { await __app.net.create('Host'); return __app.net.lobby.code; }); log('room', code); await p2.evaluate(async c => { await __app.net.join(c, 'Guest'); }, code);
+  await p2.evaluate(() => __app.net.send({ t: 'pick', team: 0, slot: 2 })); await page.waitForTimeout(500); log('lobby', await page.evaluate(() => JSON.stringify(__app.net.lobby.players.map(p => [p.name, p.team, p.slot, p.host]))));
+  await page.evaluate(() => __app.net.send({ t: 'start' })); for (const p of P) await p.waitForFunction(() => window.__dbg && __app.state === 'match', null, { timeout: 200000 }); log('both in match');
+  for (const p of P) await p.evaluate(() => { __app.engine.render = () => {}; });                        // no GPU here: measure the logic at full rate
+  for (const p of P) await p.evaluate(() => { __dbg.setInput({ mz: 1, btn: 16 }); });
+  await page.waitForTimeout(12000);
+  const stat = p => p.evaluate(() => { const s = __dbg.session, v = s.view; return JSON.stringify({ me: s.me, tick: v.tick, phase: v.phase, clock: +v.clock.toFixed(1), stats: s.stats, me_p: v.players[s.me].p.map(x => +x.toFixed(2)), mate: v.players[s.me === 1 ? 2 : 1].p.map(x => +x.toFixed(2)), perf: __dbg.perf.data() }); }); for (const p of P) log(await stat(p));
+  log('motion at the live frame rate:', await page.evaluate(() => new Promise(res => { const d = __dbg, V = [], T = []; let last = null; const orig = d.scene.advance.bind(d.scene); let i = 0; d.setInput({ mz: 1, btn: 0 }); d.scene.advance = dt => { orig(dt); const b = d.rig.pose.p; if (last) { V.push(Math.hypot(b.x - last[0], b.z - last[1]) / dt); } last = [b.x, b.z]; d.input.yaw += 0.6 * dt; if (++i > 240) { d.scene.advance = orig; const mid = V.filter(v => v > 2), m = mid.reduce((a, b) => a + b, 0) / (mid.length || 1); let j = 0; for (let k = 1; k < V.length; k++) j += Math.abs(V[k] - V[k - 1]); res(JSON.stringify({ frames: V.length, meanSpeed: +m.toFixed(2), meanFrameToFramePct: +(100 * j / V.length / (m || 1)).toFixed(2), max: +Math.max(...V).toFixed(1) })); } }; })));
+  await p2.evaluate(() => { dispatchEvent(new Event('blur')); }); await page.waitForTimeout(300); log('guest pressed Esc:', await p2.evaluate(() => JSON.stringify({ active: __dbg.input.active, paused: __dbg.scene.paused, menu: document.getElementById('ui').innerText.slice(0, 80) }))); await p2.evaluate(() => __app.resume());
+  for (const p of P) await p.evaluate(() => { __app.engine.render = window.__draw; __dbg.setInput(null); }); await shot('online-host');
+  await p2.evaluate(() => __app.leaveMatch()); await page.waitForTimeout(1500); log('guest left; guest state', await p2.evaluate(() => __app.net.status + ' ' + __app.state), 'host slot 2 bot:', await page.evaluate(() => __dbg.session.setup.slots[2].bot + ' ' + __dbg.session.setup.slots[2].name));
+  await page.evaluate(() => __app.leaveMatch()); await page.waitForTimeout(500); log('host state', await page.evaluate(() => __app.net.status + ' ' + __app.state));
+};

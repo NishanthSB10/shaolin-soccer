@@ -83,6 +83,8 @@ export interface IApp {
   net: INet; leaveMatch(): void; resume(): void;
   previewStadium(id: StadiumId): Promise<void>; previewChar(c: CharId | null, team: Team): void;
   audio: IAudio;
+  /** Real fullscreen with Esc kept inside the game where the browser allows it. Needs a user gesture; F11 does the same. */
+  toggleFullscreen?(): void;
 }
 export interface INet {
   status: 'off' | 'waking' | 'connecting' | 'lobby' | 'match' | 'lost'; lobby: import('@ds/shared').LobbyState | null; pid: string; ping: number;

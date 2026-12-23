@@ -37,6 +37,7 @@ export class Input {
       if (!this.active || isTyping(e)) return;
       const known = this.map.has(e.code);
       if (known && !(e.ctrlKey && e.code !== 'ControlLeft' && !e.altKey) && !e.metaKey) e.preventDefault();   // Tab, Space, Alt, F3 ... stay in the game
+      if (e.code === 'Escape') e.stopImmediatePropagation();                                  // the pause menu must not see the key that opened it
       if (!e.repeat) { this.device = 'mouse'; this.press(e.code); }
     });
     on('keyup', e => { if (this.codes.has(e.code)) { if (e.code.startsWith('Alt')) e.preventDefault(); this.release(e.code); } });
