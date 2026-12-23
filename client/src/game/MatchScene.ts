@@ -70,8 +70,14 @@ export class MatchScene {
     try { this.stadium.onEvent(e, f); } catch (x) { this.bad('stadium.onEvent', x); }
     try { h.hud.onEvent(e, f); } catch (x) { this.bad('hud.onEvent', x); }
     try { h.audio.onEvent(e, f); } catch (x) { this.bad('audio.onEvent', x); }
-    this.rig.onEvent(e, f); this.training?.onEvent(e);
+    this.rig.onEvent(e, f); this.training?.onEvent(e); this.feel(e);
     if (e.t === 'goal') h.audio.music('goal'); else if (e.t === 'phase') { if (e.phase === 'end') h.audio.music('end'); else if (e.phase === 'kickoff' || e.phase === 'play') h.audio.music('match'); }
+  }
+
+  private feel(e: SimEvent) {
+    const me = this.frame.me, i = this.h.input;
+    if (e.t === 'kick' && e.who === me) i.rumble(0.25 + 0.5 * e.power, 0.4, 70 + 60 * e.power); else if (e.t === 'tackle' && (e.hit === me || (e.who === me && e.hit >= 0))) i.rumble(e.heavy ? 0.9 : 0.5, 0.5, e.heavy ? 220 : 120);
+    else if (e.t === 'powerup' && e.who === me) i.rumble(0.2, 0.7, 500); else if (e.t === 'power' && e.who === me) i.rumble(1, 0.8, 320); else if (e.t === 'goal') i.rumble(0.6, 0.6, 500); else if (e.t === 'land' && e.who === me && e.speed > 6) i.rumble(0.4, 0.1, 90);
   }
 
   /** Simulate and update every system for one displayed frame, without drawing. */

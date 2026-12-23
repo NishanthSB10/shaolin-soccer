@@ -121,6 +121,11 @@ export class Input {
   }
 
   // ---------------------------------------------------------------- gamepad, once per frame
+  /** Short vibration, only while playing on a gamepad. strengths 0..1 */
+  rumble(strong: number, weak: number, ms: number) {
+    if (this.device !== 'pad' || !this.active) return; const k = clamp(this.settings().shake * 1.2, 0, 1); if (k <= 0) return;
+    for (const p of navigator.getGamepads()) { const v = p?.vibrationActuator; if (v) { void v.playEffect('dual-rumble', { duration: ms, strongMagnitude: clamp(strong * k, 0, 1), weakMagnitude: clamp(weak * k, 0, 1) }).catch(() => {}); return; } }
+  }
   pollPad(dt: number) {
     if (!padSeen) return;
     let g: Gamepad | null = null; for (const p of navigator.getGamepads()) if (p && p.connected && p.mapping === 'standard') { g = p; break; }
