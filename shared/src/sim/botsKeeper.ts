@@ -37,7 +37,7 @@ export function keeperThink(B: BotBrain, s: MatchState, p: PlayerState, m: Mind,
   // --- stand on the line from the ball to the goal, further out when it is far away or he is through alone
   let out = clamp(0.7 + (D - 12) * 0.13, 0.7, bu > 0 ? 7 : 3.6); if (theirs && D < 17) { let cover = 0; for (let i = 1; i < 5; i++) { const o = s.players[p.team * 5 + i]; if (d * o.p[0] < bu - 0.5 && Math.abs(o.p[2] - b.p[2] * 0.7) < 5) cover++; } if (!cover) out = clamp(D * 0.33, 1.2, 4.8); }
   // reads the shooter's body: leans towards where he is looking while he winds up
-  const wind = theirs && (theirs.act === 'powerup' || theirs.act === 'power'), read = !theirs ? 0 : wind ? 0.75 * L.kread : theirs.act === 'charge' && D < 24 ? 0.3 * L.kread : 0, face = theirs ? Math.sin(theirs.yaw) * -d : 0; if (wind) out = Math.min(out, 1.6);
+  const wind = theirs && (theirs.act === 'powerup' || theirs.act === 'power'), read = !theirs ? 0 : wind ? 0.75 * L.kread : theirs.act === 'charge' && D < 24 ? 0.15 * L.kread : 0, face = theirs ? Math.sin(theirs.yaw) * -d : 0; if (wind) out = Math.min(out, 1.6);
   const k = out / Math.max(out, D), tx = gx + (b.p[0] - gx) * k; let tz = clamp(b.p[2] * k * 1.05, -2.9, 2.9);
   if (read && face > 0.3) { const at = clamp(theirs!.p[2] + Math.cos(theirs!.yaw) * Math.abs(theirs!.p[0] - tx) / face, -2.8, 2.8); tz += (at - tz) * read; }
   const set = theirs && theirs.act === 'charge' && D < 24, G = dist(tx, tz, p.p[0], p.p[2]);

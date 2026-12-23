@@ -20,7 +20,7 @@ export interface Level {
 }
 export const LEVELS: Level[] = [
   { react: 0.42, turn: 5.5, spring: 8, aim: 0.042, noise: 0.4, aggr: 0.2, kreact: 0.34, kread: 0.72, skill: 0.12, pace: 0.55, power: 0.45, guard: 0.05, touch: 0.6 },
-  { react: 0.25, turn: 8, spring: 11, aim: 0.017, noise: 0.18, aggr: 0.5, kreact: 0.25, kread: 0.88, skill: 0.45, pace: 0.8, power: 0.65, guard: 0.1, touch: 0.3 },
+  { react: 0.25, turn: 8, spring: 11, aim: 0.017, noise: 0.18, aggr: 0.5, kreact: 0.27, kread: 0.88, skill: 0.45, pace: 0.8, power: 0.65, guard: 0.1, touch: 0.25 },
   { react: 0.13, turn: 11, spring: 14, aim: 0.007, noise: 0.06, aggr: 0.95, kreact: 0.14, kread: 0.97, skill: 0.75, pace: 1, power: 0.85, guard: 0.18, touch: 0.15 },
 ];
 
