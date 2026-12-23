@@ -24,29 +24,47 @@ void main(){ float dc=distance(cameraPosition,vW); vec3 v=(cameraPosition-vW)/dc
   else { float h=pow(f,1.4)*(.4+.9*a.r); al=uK*(.10+.8*h)*nr; c=(uCol*(.35+h*1.3))*uGain; gl_FragColor=vec4(c*al,al*.45); }
   ${OUT} }`;
 const mk = () => new THREE.ShaderMaterial({ uniforms: shared({ uCol: { value: new THREE.Color() }, uK: { value: 0 }, uMode: { value: 0 }, uInfl: { value: .006 } }), vertexShader: VS, fragmentShader: FS, ...PREMUL, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
-const MAX = 3;                                              // meshes per body that get a shell (the largest ones)
-interface Shell { mat: THREE.ShaderMaterial; m: THREE.Object3D[]; id: number; k: number; t: number; life: number; skel: THREE.Skeleton | null }
+/** a pose that stays: the matrices of somebody's skeleton, copied. No Bone objects involved, so it works with any skeleton class. */
+class Frozen extends THREE.Skeleton {
+  constructor(src: THREE.Skeleton) { super([]); const t = src.boneTexture as THREE.DataTexture, d = t.image.data as Float32Array; this.boneMatrices = new Float32Array(d.length); this.boneTexture = new THREE.DataTexture(this.boneMatrices, t.image.width, t.image.height, THREE.RGBAFormat, THREE.FloatType); this.copy(src); }
+  copy(src: THREE.Skeleton) { const d = (src.boneTexture as THREE.DataTexture).image.data as Float32Array; if (d.length !== this.boneMatrices!.length) return false; this.boneMatrices!.set(d); this.boneTexture!.needsUpdate = true; return true; }
+  override update() {} override computeBoneTexture() { return this; }
+}
+const SPH = new THREE.Sphere(new THREE.Vector3(0, .95, 0), 3), BOX = new THREE.Box3(new THREE.Vector3(-3, -3, -3), new THREE.Vector3(3, 4, 3));
+const PARTS = 2;                                            // skin and kit; hair and shadow casters are left alone
+interface Shell { mat: THREE.ShaderMaterial; m: THREE.SkinnedMesh[]; src: THREE.SkinnedMesh[]; id: number; k: number; t: number; life: number; skel: Frozen | null }
+const shell = (): Shell => ({ mat: mk(), m: [], src: [], id: -1, k: 0, t: 9, life: .34, skel: null });
+/** Purely decorative: any surprise in a player model switches the overlays off instead of disturbing the match. */
 export class Overlays {
-  private shells: Shell[] = []; private ghosts: Shell[] = []; private bodies = new Map<IPlayerView, THREE.Mesh[]>(); private col = CHARS.map(c => new THREE.Color(c.color)); private gold = new THREE.Color('#ffd27a');
-  constructor(private s: System) { for (let i = 0; i < 3; i++) this.shells.push({ mat: mk(), m: [], id: -1, k: 0, t: 0, life: 0, skel: null }); for (let i = 0; i < 4; i++) this.ghosts.push({ mat: mk(), m: [], id: -1, k: 0, t: 9, life: .34, skel: null }); }
+  private iron = [shell(), shell()]; private ghosts = [shell(), shell(), shell(), shell()]; private bodies = new Map<IPlayerView, THREE.SkinnedMesh[]>(); private gold = new THREE.Color('#ffd27a'); private broken = false;
+  private g = { id: -1, n: 0, t: 0, c: new THREE.Color() };
+  constructor(private s: System) {}
+  private fail(e: unknown) { if (!this.broken) console.warn('[vfx] body overlays off:', e); this.broken = true; try { this.reset(); } catch { /* nothing left to clean */ } }
   private parts(v: IPlayerView) {
-    let l = this.bodies.get(v); if (l) return l; const all: THREE.Mesh[] = []; v.root.traverse(o => { const m = o as THREE.SkinnedMesh; if (m.isSkinnedMesh && m.visible && !Array.isArray(m.material) && !(m.material as THREE.Material).transparent) all.push(m); }); if (!all.length) v.root.traverse(o => { if ((o as THREE.Mesh).isMesh && o.visible) all.push(o as THREE.Mesh); });
-    all.sort((a, b) => b.geometry.attributes.position.count - a.geometry.attributes.position.count); l = all.slice(0, MAX); this.bodies.set(v, l); return l;
+    let l = this.bodies.get(v); if (l) return l; l = []; const out = l; v.root.traverse(o => { const m = o as THREE.SkinnedMesh; if (out.length < PARTS && m.isSkinnedMesh && m.receiveShadow && !Array.isArray(m.material) && (m.material as THREE.Material).colorWrite && m.skeleton?.boneTexture && m.geometry.attributes.skinIndex && m.geometry.attributes.normal) out.push(m); });
+    this.bodies.set(v, l); return l;
   }
-  private drop(h: Shell) { for (const m of h.m) m.removeFromParent(); h.m.length = 0; h.id = -1; if (h.skel) { h.skel.dispose(); h.skel = null; } }
+  private drop(h: Shell) { for (const m of h.m) m.removeFromParent(); h.m.length = h.src.length = 0; h.id = -1; }
   private wrap(h: Shell, v: IPlayerView, freeze: boolean) {
-    this.drop(h); for (const src of this.parts(v)) { const sk = src as THREE.SkinnedMesh; let m: THREE.Mesh; if (sk.isSkinnedMesh) { const q = new THREE.SkinnedMesh(sk.geometry, h.mat); if (freeze) { const B = new THREE.Skeleton(sk.skeleton.bones, sk.skeleton.boneInverses); B.computeBoneTexture(); B.boneMatrices!.set(sk.skeleton.boneMatrices!.subarray(0, B.boneMatrices!.length)); B.boneTexture!.needsUpdate = true; B.update = () => {}; h.skel = B; q.bind(B, sk.bindMatrix); } else q.bind(sk.skeleton, sk.bindMatrix); q.bindMode = sk.bindMode; m = q; } else m = new THREE.Mesh(src.geometry, h.mat);
-      if (sk.morphTargetInfluences) (m as THREE.Mesh).morphTargetInfluences = sk.morphTargetInfluences; m.frustumCulled = false; m.renderOrder = 18; m.matrixAutoUpdate = false; if (freeze) { src.updateWorldMatrix(true, false); m.matrix.copy(src.matrixWorld); this.s.group.add(m); } else { m.matrixAutoUpdate = false; m.matrix.identity(); src.add(m); } h.m.push(m); }
+    this.drop(h); for (const src of this.parts(v)) {
+      let sk = src.skeleton; if (freeze) { if (!h.skel || !h.skel.copy(sk)) { h.skel?.dispose(); h.skel = new Frozen(sk); } sk = h.skel; }
+      const q = new THREE.SkinnedMesh(src.geometry, h.mat); q.bindMode = src.bindMode; q.boundingSphere = SPH; q.boundingBox = BOX; q.bind(sk, src.bindMatrix); q.frustumCulled = false; q.renderOrder = 18; q.matrixAutoUpdate = false; q.castShadow = q.receiveShadow = false; q.userData.warm = false;
+      q.onBeforeRender = (r, sc, cam, g, m, gr) => { src.onBeforeRender(r, sc, cam, g, m, gr); };     // the player's own LOD choice (draw range)
+      if (freeze) { src.updateWorldMatrix(true, false); q.matrix.copy(src.matrixWorld); this.s.group.add(q); } else src.add(q); h.m.push(q); h.src.push(src);
+    }
   }
-  ghost(id: number, v: IPlayerView | undefined, c: THREE.Color, _p: PlayerState) { if (!v || this.s.q < .5) return; let h = this.ghosts[0]; for (const g of this.ghosts) if (g.t > h.t) h = g; this.wrap(h, v, true); h.id = id; h.t = 0; const u = h.mat.uniforms; (u.uCol.value as THREE.Color).copy(c); u.uMode.value = 2; u.uInfl.value = .0; this.trail = { id, v, c, n: 1, t: 0 }; }
-  private trail: { id: number; v: IPlayerView; c: THREE.Color; n: number; t: number } | null = null;
+  private stamp(id: number, v: IPlayerView) { let h = this.ghosts[0]; for (const g of this.ghosts) if (g.t > h.t) h = g; this.wrap(h, v, true); h.id = id; h.t = 0; const u = h.mat.uniforms; (u.uCol.value as THREE.Color).copy(this.g.c); u.uMode.value = 2; u.uInfl.value = 0; }
+  /** three after-images, a few frames apart */
+  ghost(id: number, v: IPlayerView | undefined, c: THREE.Color, me: boolean) { if (this.broken || !v || me || this.s.q < .5) return; try { this.g.c.copy(c); this.g.id = id; this.g.n = 1; this.g.t = 0; this.stamp(id, v); } catch (e) { this.fail(e); } }
   update(f: Frame, V: IPlayerView[]) {
-    const dt = f.simDt, P = f.state.players; if (this.trail) { const t = this.trail; t.t += dt; if (t.t > .10 && t.n < 3) { const n = t.n; this.ghost(t.id, t.v, t.c, P[t.id]); this.trail.n = n + 1; this.trail.t = 0; } else if (t.n >= 3) this.trail = null; }
-    for (const p of P) { const on = p.act === 'powerup' || p.act === 'power'; if (!on || !V[p.id]) continue; let h: Shell | null = null; for (const q of this.shells) if (q.id === p.id) h = q; if (!h) { for (const q of this.shells) if (q.id < 0) { h = q; break; } if (!h) continue; this.wrap(h, V[p.id], false); h.id = p.id; h.k = 0; const iron = p.actVar === 1 && CHARS[p.char].power === 'quake', u = h.mat.uniforms; u.uMode.value = iron ? 1 : 0; u.uInfl.value = iron ? .004 : .010; (u.uCol.value as THREE.Color).copy(iron ? this.gold : this.col[p.char]); } }
-    for (const h of this.shells) { if (h.id < 0) continue; const p = P[h.id], on = p && (p.act === 'powerup' || p.act === 'power'); h.k += ((on ? 1 : 0) - h.k) * Math.min(1, dt * (on ? 9 : 7)); h.mat.uniforms.uK.value = h.k; if (!on && h.k < .03) this.drop(h); }
-    for (const h of this.ghosts) { if (h.id < 0) continue; h.t += dt; h.mat.uniforms.uK.value = (1 - smooth(0, h.life, h.t)) * .8; if (h.t > h.life) this.drop(h); }
+    if (this.broken) return; try {
+      const dt = f.simDt, P = f.state.players, g = this.g; if (g.id >= 0) { g.t += dt; if (g.t > .09) { g.t = 0; if (V[g.id]) this.stamp(g.id, V[g.id]); if (++g.n >= 3) g.id = -1; } }
+      for (const p of P) { if (p.act !== 'power' || p.actVar !== 1 || CHARS[p.char].power !== 'quake' || !V[p.id]) continue; let h: Shell | null = null; for (const q of this.iron) if (q.id === p.id) h = q; if (h) continue; for (const q of this.iron) if (q.id < 0) { h = q; break; } if (!h) continue; this.wrap(h, V[p.id], false); h.id = p.id; h.k = 0; const u = h.mat.uniforms; u.uMode.value = 1; u.uInfl.value = .004; (u.uCol.value as THREE.Color).copy(this.gold); }
+      for (const h of this.iron) { if (h.id < 0) continue; const p = P[h.id], on = p && p.act === 'power' && p.actVar === 1; h.k += ((on ? 1 : 0) - h.k) * Math.min(1, dt * (on ? 9 : 7)); h.mat.uniforms.uK.value = h.k; for (let i = 0; i < h.m.length; i++) h.m[i].visible = h.src[i].visible; if (!on && h.k < .03) this.drop(h); }
+      for (const h of this.ghosts) { if (h.id < 0) continue; h.t += dt; h.mat.uniforms.uK.value = (1 - smooth(0, h.life, h.t)) * .8; if (h.t > h.life) this.drop(h); }
+    } catch (e) { this.fail(e); }
   }
-  /** compile the skinned variants against a real body */
-  warm(v: IPlayerView | undefined) { if (!v) return; this.wrap(this.shells[0], v, false); this.shells[0].id = v.id; }
-  reset() { for (const h of this.shells) this.drop(h); for (const h of this.ghosts) { this.drop(h); h.t = 9; } this.bodies.clear(); this.trail = null; }
+  /** compile the skinned variant against a real body */
+  warm(v: IPlayerView | undefined) { if (this.broken || !v) return; try { this.wrap(this.iron[0], v, false); this.iron[0].id = v.id; this.wrap(this.ghosts[0], v, true); this.ghosts[0].id = v.id; } catch (e) { this.fail(e); } }
+  reset() { for (const h of this.iron) this.drop(h); for (const h of this.ghosts) { this.drop(h); h.t = 9; } this.bodies.clear(); this.g.id = -1; }
 }
