@@ -3,7 +3,7 @@ import { ACTIONS, DEFAULT_KEYS, boundTo, keyLabel, type Action } from '../game/b
 import type { LobbyPlayer, LobbyState } from '@ds/shared';
 import type { IApp, Quality, Settings } from '../contracts';
 import { CHARS, LENGTHS, LEVELS, POSITIONS, SPOTS, STADIUMS, TEAMS, TEAM_SIZE, TEAM_UI, TIPS, clock2, defaultChar, mvp, record, type CharId, type Difficulty, type EndData, type StadiumId, type Team } from './data';
-import { add, asset, clock, h, ink, store } from './dom';
+import { add, asset, ctx, h, ink, store } from './dom';
 
 type Name = 'home' | 'fighter' | 'match' | 'online' | 'lobby' | 'settings' | 'controls' | 'pause' | 'end' | 'loading';
 export type MenuScreen = 'home' | 'lobby' | 'pause' | 'end' | 'loading' | 'online' | 'settings' | 'controls';
@@ -16,7 +16,7 @@ const I = { back: 'M10 3 5 8l5 5', left: 'M10 3 5 8l5 5', right: 'M6 3l5 5-5 5' 
 const icon = (d: string) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 16 16'); const p = document.createElementNS(s.namespaceURI, 'path') as SVGPathElement; for (const [k, v] of Object.entries({ d, fill: 'none', stroke: 'currentColor', 'stroke-width': '2.2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })) p.setAttribute(k, v); s.append(p); return s; };
 
 export function createMenu(root: HTMLElement, app: IApp): IMenu {
-  const el = h('div', { class: 'ds menu', hidden: true }); root.append(el);
+  ctx.app = app; const el = h('div', { class: 'ds menu', hidden: true }); root.append(el);
   const toastEl = h('div', { class: 'toast', role: 'status' }); let toastT = 0;
   const toast = (m: string) => { toastEl.textContent = m; toastEl.classList.add('on'); clearTimeout(toastT); toastT = window.setTimeout(() => toastEl.classList.remove('on'), 2600); };
   const pick = store.get('pick', { char: 0 as CharId, team: 0 as Team, slot: 3, stadium: 'dragon' as StadiumId, duration: 240, difficulty: 1 as Difficulty });

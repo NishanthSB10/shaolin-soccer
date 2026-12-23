@@ -21,3 +21,5 @@ export const asset = (f: string) => import.meta.env.BASE_URL + 'assets/ui/' + f;
 export const ink = (name: string, cls = '') => h('i', { class: 'ink ' + cls, 'aria-hidden': 'true', css: { '--m': `url(${asset(name + '.webp')})` } });
 export const store = { get<T>(k: string, d: T): T { try { const v = localStorage.getItem('ds.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k: string, v: unknown) { try { localStorage.setItem('ds.' + k, JSON.stringify(v)); } catch { /* private mode */ } } };
 export const clock = (s: number) => { s = Math.max(0, Math.ceil(s - 1e-3)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+/** the running app, set by createMenu; the HUD reads key bindings and plays its few sounds through it */
+export const ctx: { app?: import('../contracts').IApp } = {};

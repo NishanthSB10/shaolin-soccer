@@ -4,7 +4,7 @@ import { HALF_L, HALF_W, CHI_MAX, NUM_PLAYERS, TEAM_SIZE, WALL_H, type Frame, ty
 import type { HudInfo, IApp, IHud } from '../contracts';
 import { boundTo, keyLabel, type Action } from '../game/bindings';
 import { CHARS, CHAT, POSITIONS, TEAMS, TEAM_UI, record } from './data';
-import { clock, h, ink, store } from './dom';
+import { clock, ctx, h, ink, store } from './dom';
 
 const NS = 'http://www.w3.org/2000/svg';
 const svg = (tag: string, a: Record<string, string>, ...kids: Element[]) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); e.append(...kids); return e; };
@@ -18,7 +18,8 @@ class Slot {
 }
 const ARC = 2 * Math.PI * 30 * .72;     // length of the charge arc
 
-export function createHud(root: HTMLElement, app?: IApp): IHud {
+export function createHud(root: HTMLElement, appArg?: IApp): IHud {
+  const ctxApp = () => appArg ?? ctx.app;
   const el = h('div', { class: 'ds hud', hidden: true, 'aria-hidden': 'true' }); root.prepend(el);
   const mk = (cls: string, ...k: any[]) => h('div', { class: cls }, ...k);
   // score
@@ -44,10 +45,10 @@ export function createHud(root: HTMLElement, app?: IApp): IHud {
   const project = (x: number, y: number, z: number, cam: HudInfo['camera']) => { v.set(x, y, z).applyMatrix4(cam.matrixWorldInverse); P.z = -v.z; v.applyMatrix4(cam.projectionMatrix); const f = P.z < 0 ? -1 : 1; P.x = (v.x * .5 + .5) * W; P.y = (-v.y * .5 + .5) * H; P.on = P.z > .1 && P.x > 0 && P.x < W && P.y > 0 && P.y < H; if (f < 0) { P.x = v.x; P.y = v.y; } };
   // cached state
   const c = { a: -1, b: -1, clk: '', chi: -1, stam: -1, ready: false, me: -2, low: false, charging: false, ch: -1, curl: 9, col: '', spec: false, cine: false, tickRadar: 0, train: '', ping: '', board: false, boardAt: 0, prompt: '', cam: '', gold: false, own: false };
-  const key = (a: Action) => keyLabel(boundTo(app?.settings.keys ?? {}, a));
+  const key = (a: Action) => keyLabel(boundTo(ctxApp()?.settings.keys ?? {}, a));
   const nameOf = (id: number) => info0?.names[id] || CHARS[frame0?.state.players[id]?.char ?? 0].name, teamOf = (id: number) => (id >= TEAM_SIZE ? 1 : 0);
   const cls = (e: Element, k: string, on: boolean) => e.classList.toggle(k, on);
-  let games = store.get('games', 0), seen = store.get<Record<string, number>>('seen', {}), promptT = 0, promptA = '', bannerT = 0, phaseT = 0, fpsN = 0, fpsT = 0;
+  let games = store.get('games', 0), seen = store.get<Record<string, number>>('seen', {}), promptT = 0, promptA = '', bannerT = 0, phaseT = 0, fpsT = 0;
 
   // ---------- messages
   const anim = (e: Element) => { e.classList.remove('go'); void (e as HTMLElement).offsetWidth; e.classList.add('go'); };
@@ -65,14 +66,11 @@ export function createHud(root: HTMLElement, app?: IApp): IHud {
   const sent: number[] = []; let muted = 0;
   function say(who: number, id: number) {
     if (!CHAT[id]) return; const t = tags[who]; if (t) { t.bub?.remove(); t.bub = h('em', null, CHAT[id]); t.s.el.append(t.bub); const b = t.bub; t.until = performance.now() + 2600; setTimeout(() => { b.remove(); if (t.bub === b) t.bub = null; }, 2600); }
-    const r = h('div', { css: { '--tc': TEAM_UI[teamOf(who)].ink } }, h('b', null, nameOf(who)), ' ' + CHAT[id]); log.append(r); while (log.childElementCount > 4) log.firstElementChild!.remove(); setTimeout(() => r.remove(), 4500); app?.audio.ui('tick');
+    const r = h('div', { css: { '--tc': TEAM_UI[teamOf(who)].ink } }, h('b', null, nameOf(who)), ' ' + CHAT[id]); log.append(r); while (log.childElementCount > 4) log.firstElementChild!.remove(); setTimeout(() => r.remove(), 4500); ctxApp()?.audio.ui('tick');
   }
-  function chatKey(n: number) {
-    const t = performance.now(), me = frame0?.me ?? -1; if (me < 0) return; if (t < muted) { note(); return; } while (sent.length && t - sent[0] > 2500) sent.shift(); if (sent.length >= 3) { muted = t + 3000; sent.length = 0; note(); app?.audio.ui('error'); return; } sent.push(t);
-    say(me, n); if (info0?.online) app?.net.send({ t: 'chat', id: n });
-  }
+  /** mine: three messages within 2.5 s mute the chat for 3 s (the server applies the same rule online) */
+  function mineOk() { const t = performance.now(); if (t < muted) { note(); return false; } while (sent.length && t - sent[0] > 2500) sent.shift(); sent.push(t); if (sent.length >= 3) { muted = t + 3000; sent.length = 0; note(); } return true; }
   const noteEl = mk('note'); el.append(noteEl); function note() { noteEl.textContent = 'Chat disabled for 3 seconds'; noteEl.classList.add('on'); setTimeout(() => { if (performance.now() >= muted) noteEl.classList.remove('on'); }, Math.max(0, muted - performance.now()) + 30); }
-  addEventListener('keydown', e => { if (!on || e.repeat || (e.target as HTMLElement)?.tagName === 'INPUT') return; for (let i = 0; i < 4; i++) if (e.code === boundTo(app?.settings.keys ?? {}, ('chat' + (i + 1)) as Action)) chatKey(i); });
   // ---------- scoreboard
   function drawBoard(f: Frame) {
     const s = f.state; board.replaceChildren(...[0, 1].map(t => h('div', { css: { '--tc': TEAM_UI[t].ink } }, h('h3', null, h('span', null, TEAMS[t].name), h('big', null, s.score[t])), h('div', { class: 'r hd' }, h('span'), h('span', null, 'Goals'), h('span', null, 'Assists'), h('span', null, 'Saves')), s.players.slice(t * TEAM_SIZE, t * TEAM_SIZE + TEAM_SIZE).map(p => h('div', { class: 'r' + (p.id === f.me ? ' me' : '') }, h('span', null, h('b', null, nameOf(p.id)), h('em', null, POSITIONS[p.slot] + (p.bot ? ', bot' : ''))), h('span', null, p.goals), h('span', null, p.assists), h('span', null, p.saves))))));
@@ -97,7 +95,7 @@ export function createHud(root: HTMLElement, app?: IApp): IHud {
   return {
     drawsPrompts: true, drawsCursor: true,
     show(o) { if (o && !on) { size(); c.me = -2; } on = o; el.hidden = !o; if (!o) { banner.classList.remove('go'); phase.classList.remove('go'); ticker.replaceChildren(); log.replaceChildren(); setPrompt(''); } },
-    chat(who, id) { if (who !== frame0?.me) say(who, id); },
+    chat(who, id) { if (who !== frame0?.me || mineOk()) say(who, id); },
     update(f, hi) {
       info0 = hi; frame0 = f; record.frame(f); if (!on) return; const s = f.state, me = f.me >= 0 ? s.players[f.me] : null, cam = hi.camera, wide = hi.camMode === 'wide', cine = !!hi.cinematic || s.phase === 'intro' || s.phase === 'end';
       // score line
@@ -128,7 +126,7 @@ export function createHud(root: HTMLElement, app?: IApp): IHud {
       // slow stuff
       if (hi.scoreboard !== c.board) { c.board = !!hi.scoreboard; board.hidden = !c.board; c.boardAt = 0; } if (c.board && now > c.boardAt) { c.boardAt = now + 500; drawBoard(f); }
       const pr = hi.prompt; const tk = pr ? pr.title + pr.step + pr.done : ''; if (tk !== c.train) { c.train = tk; train.hidden = !pr; if (pr) { train.replaceChildren(h('div', { class: 'dots' }, Array.from({ length: pr.steps }, (_, i) => h('i', { class: i < pr.step || pr.done ? 'on' : '' }))), h('h3', null, pr.title), h('p', null, pr.text)); cls(train, 'done', pr.done); } }
-      fpsN++; fpsT += f.dt; if (fpsT > .5) { const fps = Math.round(fpsN / fpsT); fpsN = fpsT = 0; hint(f, hi); const t = [app?.settings.showFps ? `${fps} fps` : '', hi.online ? `${Math.round(hi.ping)} ms` : ''].filter(Boolean).join('   '); if (t !== c.ping) { c.ping = t; info.textContent = t; cls(info, 'bad', hi.online && hi.ping > 160); } }
+      fpsT += f.dt; if (fpsT > .5) { fpsT = 0; hint(f, hi); const t = hi.online ? `${Math.round(hi.ping)} ms` : ''; if (t !== c.ping) { c.ping = t; info.textContent = t; cls(info, 'bad', hi.online && hi.ping > 160); } }
     },
     onEvent(e, f) {
       frame0 = f; record.event(e, f);
