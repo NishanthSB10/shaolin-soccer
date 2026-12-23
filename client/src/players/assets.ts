@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { B, Rig, type RigData } from './rig';
-const BASE = (import.meta as unknown as { env: { BASE_URL: string } }).env.BASE_URL + 'assets/players/';
+const BASE = ((import.meta as unknown as { env?: { BASE_URL: string } }).env?.BASE_URL ?? '/') + 'assets/players/';
 
 export interface Clip { name: string; n: number; fps: number; dur: number; loop: boolean; step: number; hit: number; q: Int16Array; r: Int16Array; ct: Uint8Array }
 export const ANIM_BONES = 22;
@@ -13,7 +13,7 @@ export interface CharAsset { id: number; name: string; height: number; rig: Rig;
 export const chars: CharAsset[] = []; export const kitTex: Record<string, THREE.Texture> = {};
 
 async function buf(f: string) { const r = await fetch(BASE + f); if (!r.ok) throw new Error(`players: ${f} ${r.status}`); return r.arrayBuffer(); }
-function parseClips(b: ArrayBuffer) {
+export function parseClips(b: ArrayBuffer) {
   const n = new DataView(b).getUint32(4, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 8, n))); const o0 = 8 + n; animIdx = Uint8Array.from(h.bones as string[], x => B[x]); clipRef.leg = h.leg; clipRef.sole = h.sole;
   for (const [name, c] of Object.entries<{ n: number; fps: number; at: number; loop?: boolean; step?: number; hit?: number }>(h.clips)) {
     const o = o0 + c.at, nb = ANIM_BONES; clips[name] = { name, n: c.n, fps: c.fps, dur: (c.loop ? c.n : c.n - 1) / c.fps, loop: !!c.loop, step: c.step ?? 0, hit: c.hit ?? -1, q: new Int16Array(b, o, c.n * nb * 4), r: new Int16Array(b, o + c.n * nb * 8, c.n * 3), ct: new Uint8Array(b, o + c.n * nb * 8 + c.n * 6, c.n) };
@@ -27,7 +27,7 @@ function geometry(b: ArrayBuffer, o0: number, m: MeshHead) {
   g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint8Array(V(m.si, 4)), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(new Uint8Array(V(m.sw, 4)), 4, true));
   const ix = new Uint32Array(m.ni); MeshoptDecoder.decodeIndexBuffer(new Uint8Array(ix.buffer), m.ni, 4, new Uint8Array(b, o0 + m.idx[0], m.idx[1])); g.setIndex(new THREE.BufferAttribute(m.nv < 65536 ? new Uint16Array(ix) : ix, 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .95, 0), 1.5); g.boundingBox = new THREE.Box3(new THREE.Vector3(-1.4, -.4, -1.4), new THREE.Vector3(1.4, 2.4, 1.4)); return g;
 }
-function parseChar(b: ArrayBuffer): Omit<CharAsset, 'tex'> {
+export function parseChar(b: ArrayBuffer): Omit<CharAsset, 'tex'> {
   const n = new DataView(b).getUint32(4, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 8, n))) as RigData & { id: number; name: string; low: number; mesh: Record<string, MeshHead> }, o = 8 + n, part = (k: string): Part => ({ geo: geometry(b, o, h.mesh[k]), groups: h.mesh[k].groups! });
   return { id: h.id, name: h.name, height: h.height, low: h.low, rig: new Rig(h), skin: part('skin'), kit: part('kit'), hair: part('hair'), shadow: geometry(b, o, h.mesh.shadow) };
 }
