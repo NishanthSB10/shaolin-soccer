@@ -95,7 +95,7 @@ export function collideWorld(c: Ctx, b: BallState, h: number, keepIn: boolean) {
     if (p[1] < BAR_Y) post(c, b, p[0] - sx * HALF_L, 0, p[2] - sz * POST_Z);
     if (p[2] * sz < POST_Z) post(c, b, p[0] - sx * HALF_L, p[1] - BAR_Y, 0);
     const mouth = Math.abs(p[2]) < GOAL_HALF_W && p[1] < GOAL_H, x = p[0] * sx;
-    if (x > HALF_L) net(c, b, sx, h, keepIn);
+    if (x > HALF_L && p[2] * sz < GOAL_HALF_W + 0.45 && p[1] < GOAL_H + 0.45) net(c, b, sx, h, keepIn);
     else if (!mouth && x > HALF_L - R) { p[0] = sx * (HALF_L - R); const s = reflect(b, -sx, 0, 0, TUNE_BALL.eWall, 0.12); if (s > 1) bounceEv(c, 'wall', -sx, 0, 0, s); }
   }
   if (Math.abs(p[2]) > HALF_W - R) { const s0 = p[2] < 0 ? -1 : 1; p[2] = s0 * (HALF_W - R); const s = reflect(b, 0, 0, -s0, TUNE_BALL.eWall, 0.12); if (s > 1) bounceEv(c, 'wall', 0, 0, -s0, s); }

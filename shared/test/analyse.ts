@@ -11,7 +11,7 @@ for (let k = 0; k < N; k++) {
     if (isLive(s)) { live++; if (s.slow < 0.9) slowT++; if (b.owner >= 0) { add(s.players[b.owner].team ? 'owned1' : 'owned0'); if (b.owner !== last) { add('possessions'); if (passFrom >= 0) { if (passFrom !== b.owner && s.players[passFrom].team === s.players[b.owner].team) add('passOK'); passFrom = -1; } } last = b.owner; } for (const p of s.players) if (p.act === 'knockdown' || p.act === 'getup') add('floorTicks'); }
     for (const e of ev) {
       if (e.t === 'kick') { if (['pass', 'lob', 'throw'].includes(e.kind)) { add(e.kind); passFrom = e.who; } else { add('shot'); add('shot:' + e.kind); speeds.push(Math.hypot(...e.v)); passFrom = -1; if (b.shotT > 0) add('onTarget'); shotBy = e.who; shotTick = i; } }
-      if (e.t === 'goal') { add('goal'); if (e.own) add('ownGoal'); if (e.power !== 'none') { pow[e.power].g++; add('powerGoal'); lastPow = null; } }
+      if (e.t === 'goal') { add('goal'); if (e.own) add('ownGoal'); if (lastPow && lastPow.team === e.team && i - lastPow.t < 180) { pow[lastPow.kind].g++; add('powerGoal'); lastPow = null; } }
       if (e.t === 'save') { add(e.caught ? 'saveCatch' : 'saveParry'); if (lastPow) { pow[lastPow.kind].s++; lastPow = null; } }
       if (e.t === 'steal') add('steal'); if (e.t === 'tackle') add(e.hit >= 0 ? (e.heavy ? 'slideHit' : 'pokeHit') : 'tackleMiss'); if (e.t === 'dodge') add('dodge'); if (e.t === 'clash') add('clash'); if (e.t === 'bounce') add('bounce:' + e.on);
       if (e.t === 'power') { const off = s.players[e.who].actVar === 0; if (off) { (pow[e.kind] ??= { n: 0, g: 0, s: 0, spoiled: 0 }).n++; lastPow = { kind: e.kind, team: s.players[e.who].team, t: i }; } else add('def:' + e.kind); }

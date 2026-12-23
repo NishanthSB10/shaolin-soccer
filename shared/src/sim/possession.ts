@@ -122,9 +122,10 @@ function bodies(c: Ctx, nn: number) {
 
 /** Bodies may squeeze the ball into the turf or the barrier: put it back. */
 function confine(b: BallState) {
+  const v2 = b.v[0] * b.v[0] + b.v[1] * b.v[1] + b.v[2] * b.v[2]; if (v2 > 2700) { const k = 52 / Math.sqrt(v2); b.v[0] *= k; b.v[1] *= k; b.v[2] *= k; }
   if (b.p[1] < BALL_R) { b.p[1] = BALL_R; if (b.v[1] < 0) b.v[1] *= -0.3; }
   const z = HALF_W - BALL_R, x = HALF_L - BALL_R; if (b.p[2] > z) b.p[2] = z; else if (b.p[2] < -z) b.p[2] = -z;
-  if ((b.p[0] > x || b.p[0] < -x) && (Math.abs(b.p[2]) > GOAL_HALF_W || b.p[1] > GOAL_H + 0.2) && Math.abs(b.p[0]) < HALF_L + 0.05) b.p[0] = b.p[0] > 0 ? x : -x;
+  if ((b.p[0] > x || b.p[0] < -x) && (Math.abs(b.p[2]) > GOAL_HALF_W || b.p[1] > GOAL_H + 0.2) && (Math.abs(b.p[0]) < HALF_L + 0.05 || Math.abs(b.p[2]) > GOAL_HALF_W + 0.45 || b.p[1] > GOAL_H + 0.45)) b.p[0] = b.p[0] > 0 ? x : -x;
 }
 /** One tick of ball life. */
 export function stepBall(c: Ctx) {
@@ -137,7 +138,7 @@ export function stepBall(c: Ctx) {
     const sp = Math.sqrt(b.v[0] * b.v[0] + b.v[1] * b.v[1] + b.v[2] * b.v[2]), n = clamp(Math.ceil(sp * dt / 0.085), 1, 16), h = dt / n;
     let nn = 0; const R = 3.2 + sp * dt; for (const p of s.players) { const dx = p.p[0] - b.p[0], dz = p.p[2] - b.p[2]; if (dx * dx + dz * dz < R * R) near[nn++] = p.id; }
     for (let i = 0; i < n; i++) {
-      if (mode === 0 && b.power === 'none') b.v[1] -= GRAVITY * h;
+      if (mode === 0 && b.power === 'none') b.v[1] -= (b.p[1] > 14 && b.v[1] > 0 ? 45 : GRAVITY) * h;      // the chi barrier has a soft lid
       b.p[0] += b.v[0] * h; b.p[1] += b.v[1] * h; b.p[2] += b.v[2] * h;
       collideWorld(c, b, h, wasIn);
       if (nn && c.live) { if (b.power !== 'none' && b.owner < 0) powerContacts(c, near, nn); else { powerContacts(c, near, nn); bodies(c, nn); } confine(b);  if (b.owner >= 0 && mode === 0 && s.players[b.owner].slot === 0 && s.players[b.owner].act === 'catch') break; }

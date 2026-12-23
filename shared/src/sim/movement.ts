@@ -50,6 +50,7 @@ export function movePlayer(c: Ctx, p: PlayerState, n: PlayerInput, hasBall: bool
     const g = a === 'bicycle' ? 9 : a === 'dive' || a === 'knockdown' ? 13 : v[1] > 0 ? (n.btn & BTN.JUMP || a !== 'jump' ? MOVE.gravityUp : MOVE.gravityCut) : MOVE.gravityDown;
     v[1] -= g * dt; if (v[1] < -22) v[1] = -22;
   }
+  const hs = v[0] * v[0] + v[2] * v[2]; if (hs > 361) { const k = 19 / Math.sqrt(hs); v[0] *= k; v[2] *= k; }
   p.p[0] += v[0] * dt; p.p[1] += v[1] * dt; p.p[2] += v[2] * dt;
   if (!p.grounded && p.p[1] <= 0 && v[1] <= 0) land(c, p);
   else if (p.grounded) { p.p[1] = 0; if (v[1] < 0) v[1] = 0; if (v[1] > 0) p.grounded = false; }
@@ -137,7 +138,7 @@ function bounds(c: Ctx, p: PlayerState) {
 }
 function hitWall(c: Ctx, p: PlayerState, ax: 0 | 2, nx: number, nz: number, down: boolean) {
   const v = p.v, s = Math.abs(v[ax]); if (v[0] * nx + v[2] * nz >= 0) return;
-  if (down && s > 3) { v[ax] *= -0.45; v[1] = Math.max(v[1], 1.5); c.ev.push({ key: key(c, 'bounce', 'w' + p.id), tick: c.s.tick, t: 'bounce', p: [p.p[0], p.p[1] + 0.9, p.p[2]], n: [nx, 0, nz], speed: s, on: 'wall' }); }
+  if (down && s > 3) { v[ax] *= -0.45; v[1] = Math.max(v[1], 1.5); c.ev.push({ key: key(c, 'bounce', (ax ? 'wz' : 'wx') + p.id), tick: c.s.tick, t: 'bounce', p: [p.p[0], p.p[1] + 0.9, p.p[2]], n: [nx, 0, nz], speed: s, on: 'wall' }); }
   else v[ax] = 0;
 }
 
@@ -161,6 +162,7 @@ function turnBody(p: PlayerState, wl: number, sprint: boolean, dt: number) {
   p.body = wrap(p.body + clamp(wrap(want - p.body) * (1 - Math.exp(-rate * dt)), -18 * dt, 18 * dt));
 }
 
+function inside(p: PlayerState) { const z = HALF_W - PLAYER_R, x = HALF_L - PLAYER_R; p.p[2] = clamp(p.p[2], -z, z); if (Math.abs(p.p[2]) > GOAL_HALF_W - 0.2) p.p[0] = clamp(p.p[0], -x, x); }
 const lying = (p: PlayerState) => p.act === 'knockdown' || p.act === 'slide' || p.act === 'dive';
 /** Soft body contact: push apart by mass, take out the closing speed, let strong runners shoulder weaker ones off. */
 export function collidePlayers(c: Ctx) {
@@ -171,7 +173,7 @@ export function collidePlayers(c: Ctx) {
     const d2 = dx * dx + dz * dz; if (d2 >= rr * rr) continue;
     let d = Math.sqrt(d2); if (d < 1e-3) { dx = i & 1 ? 1e-3 : -1e-3; dz = 1e-3; d = hyp(dx, dz); }
     const nx = dx / d, nz = dz / d, ma = mass(a) * (a.act === 'power' ? 20 : 1), mb = mass(b) * (b.act === 'power' ? 20 : 1), ka = mb / (ma + mb), kb = 1 - ka, push = (rr - d) * 0.45;
-    a.p[0] -= nx * push * ka; a.p[2] -= nz * push * ka; b.p[0] += nx * push * kb; b.p[2] += nz * push * kb;
+    a.p[0] -= nx * push * ka; a.p[2] -= nz * push * ka; b.p[0] += nx * push * kb; b.p[2] += nz * push * kb; inside(a); inside(b);
     const rv = (b.v[0] - a.v[0]) * nx + (b.v[2] - a.v[2]) * nz;
     if (rv < 0) { const j2 = -rv * (a.team === b.team ? 0.5 : 0.85); a.v[0] -= nx * j2 * ka; a.v[2] -= nz * j2 * ka; b.v[0] += nx * j2 * kb; b.v[2] += nz * j2 * kb; }
   }

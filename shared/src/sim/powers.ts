@@ -13,7 +13,7 @@ type Kind = Exclude<PowerKind, 'none'>;
 export const SHOT: Record<Kind, { v0: number; v1: number; r: number; bodies: number; err: number }> = {
   dragon: { v0: 42, v1: 48, r: 0.95, bodies: 5, err: 0.3 }, cyclone: { v0: 37, v1: 42, r: 0.5, bodies: 2, err: 0.35 },
   comet: { v0: 44, v1: 50, r: 0.7, bodies: 3, err: 0.35 }, quake: { v0: 39, v1: 43, r: 0.8, bodies: 4, err: 0.35 },
-  vortex: { v0: 32, v1: 36, r: 0.5, bodies: 2, err: 0.3 }, palm: { v0: 38, v1: 42, r: 1.35, bodies: 5, err: 0.4 },
+  vortex: { v0: 32, v1: 36, r: 0.3, bodies: 3, err: 0.3 }, palm: { v0: 38, v1: 42, r: 1.35, bodies: 5, err: 0.4 },
 };
 export const PALM = { ahead: 1.1, halfW: 1.95, high: 3.2, thick: 0.4 };
 const aim: Vec3 = [0, 0, 0];
@@ -143,7 +143,7 @@ function defend(c: Ctx, p: PlayerState, k: Kind) {
     brake(p, 7, dt); fall(p, dt); p.actDir = p.yaw;
     if (take && d < 17 && Math.abs(wrap(Math.atan2(dx, dz) - p.yaw)) < 1.3) {
       if (own && p.actT > 0.18) { loose(c, own); stagger(c, own, -dx, -dz, 2.5, 0.35); own.cd = 0.5; b.owner = -1; }
-      if (b.owner < 0) { const v = clamp(d * 4.5, 7, 17), f = 1 - Math.exp(-9 * dt); b.v[0] += (-dx / d * v - b.v[0]) * f; b.v[2] += (-dz / d * v - b.v[2]) * f; b.v[1] += ((0.35 - b.p[1]) * 5 - b.v[1]) * f; b.passTo = -1; if (d < 1) { gain(c, p, true); b.v[0] = b.v[2] = 0; p.hit |= 1024; setAct(p, 'move'); return; } }
+      if (b.owner < 0) { const v = clamp(d * 4.5, 7, 17), f = 1 - Math.exp(-9 * dt); b.v[0] += (-dx / d * v - b.v[0]) * f; b.v[2] += (-dz / d * v - b.v[2]) * f; b.v[1] += (clamp((0.35 - b.p[1]) * 5, -12, 5) - b.v[1]) * f; b.passTo = -1; if (d < 1) { gain(c, p, true); b.v[0] = b.v[2] = 0; p.hit |= 1024; setAct(p, 'move'); return; } }
     }
   } else if (k === 'comet') {
     const u = p.actT / 0.5; if (u < 1) { p.v[1] = u < 0.55 ? 13 * (1 - u / 0.6) : -(0.5 + (u - 0.55) * 45); p.grounded = p.actT > 0.1 && p.p[1] <= 0.02; }
@@ -164,9 +164,9 @@ export function powerContacts(c: Ctx, near: Int8Array, nn: number) {
   const s = c.s, b = s.ball, pow = b.power !== 'none' && b.owner < 0, by = b.powerBy >= 0 ? s.players[b.powerBy] : undefined;
   for (let i = 0; i < nn; i++) {
     const p = s.players[near[i]]; if (pow && by && by.team === p.team) continue;
-    if (defending(p, 'palm')) { palmWall(c, p, pow); if (pow && b.power === 'none') return; continue; }
+    if (defending(p, 'palm') && !(pow && b.hits & (1 << p.id))) { palmWall(c, p, pow); if (pow && b.power === 'none') return; continue; }
     const dx = b.p[0] - p.p[0], dz = b.p[2] - p.p[2], d = hyp(dx, dz), y = b.p[1] - p.p[1];
-    if (defending(p, 'quake') && b.owner < 0 && d < 0.95 && y < height(p) + 0.3 && !(p.cd > 0 && b.lastTouch === p.id)) { if (pow) clash(c, p, 0.85); else if (hyp(b.v[0], b.v[2]) > 9 && !(b.passTo >= 0 && s.players[b.passTo].team === p.team)) repel(c, p, Math.min(26, 6 + hyp(b.v[0], b.v[2]) * 0.8)); continue; }
+    if (defending(p, 'quake') && b.owner < 0 && d < 0.95 && y < height(p) + 0.3 && !(p.cd > 0 && b.lastTouch === p.id)) { if (pow) { clash(c, p, 0.85); return; } if (hyp(b.v[0], b.v[2]) > 9 && !(b.passTo >= 0 && s.players[b.passTo].team === p.team)) repel(c, p, Math.min(26, 6 + hyp(b.v[0], b.v[2]) * 0.8)); continue; }
     if (!pow || !by) continue;
     if ((defending(p, 'dragon') || defending(p, 'cyclone') || defending(p, 'comet')) && d < 1.3 && y < 2.6 && y > -0.5) { clash(c, p, 0.7); return; }
     if (b.hits & (1 << p.id)) continue;
@@ -195,7 +195,7 @@ function palmWall(c: Ctx, p: PlayerState, pow: boolean) {
   const lt = b.lastTouch >= 0 ? s.players[b.lastTouch] : undefined; if (lt && lt.team === p.team && !pow) return;
   const f = Math.sin(p.actDir), g = Math.cos(p.actDir), dx = b.p[0] - p.p[0], dz = b.p[2] - p.p[2], a = dx * f + dz * g, l = -dx * g + dz * f;
   if (Math.abs(l) > PALM.halfW + BALL_R || b.p[1] - p.p[1] > PALM.high || Math.abs(a - PALM.ahead) > PALM.thick) return;
-  if (pow && rand(s) > 0.8) { b.hits |= 1 << p.id; endPower(c); b.v[0] *= 0.6; b.v[2] *= 0.6; p.cd = 0.4; const h = b.lastTouch; void h; knock(c, p, b.v[0], b.v[2], 6, 3); return; }      // smashed through
+  if (pow && rand(s) > 0.5) { b.hits |= 1 << p.id; b.powV *= 0.75; b.aim[2] += noise(s); p.cd = 0.4; knock(c, p, b.v[0], b.v[2], 6, 3); slowmo(c, 0.3, 0.3); return; }      // smashed through
   if (pow) clash(c, p, 1); const v = Math.max(15, hyp(b.v[0], b.v[2]) * 0.8), real = b.shotT > 0;
   b.v[0] = f * v - g * l * 1.5; b.v[2] = g * v + f * l * 1.5; b.v[1] = 3 + 2 * rand(s); touchBy(c, p.id); p.cd = 0.35; b.passTo = -1;
   if (!pow) { if (real && p.slot === 0) { p.saves++; giveChi(c, p, 12); c.ev.push({ key: key(c, 'save', p.id), tick: s.tick, t: 'save', who: p.id, p: ev3(b.p), caught: false }); } const k = key(c, 'bounce', 'palm' + p.id); if (!c.ev.some(e => e.key === k)) c.ev.push({ key: k, tick: s.tick, t: 'bounce', p: ev3(b.p), n: [f, 0, g], speed: v, on: 'player' }); }
