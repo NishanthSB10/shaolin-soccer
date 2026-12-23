@@ -8,7 +8,6 @@ import { BackgroundTicker, Pacer } from './pacing'; import { Perf } from './Perf
 
 type OfflineOpts = Parameters<IApp['playOffline']>[0];
 const query = new URLSearchParams(location.search);
-const offlineNet = (): INet => ({ status: 'off', lobby: null, pid: '', ping: 0, on: () => () => {}, onError: () => () => {}, async create() {}, async join() {}, leave() {}, send() {} });
 
 export class App implements IApp {
   settings: Settings = loadSettings();
@@ -24,7 +23,7 @@ export class App implements IApp {
 
   constructor(canvas: HTMLCanvasElement, root: HTMLElement) {
     this.engine = new Engine(canvas); this.input = new Input(canvas, () => this.settings); this.perf = new Perf(root); this.overlay = new Overlay(root);
-    const N = (Net as unknown as { NetClient?: new () => INet }).NetClient; this.net = N ? new N() : offlineNet();
+    this.net = new Net.NetClient();
     this.hud = createHud(root); this.menu = createMenu(root, this);
     const self = this; this.hostRef = { engine: this.engine, input: this.input, hud: this.hud, audio: this.audio, players: this.players, overlay: this.overlay, perf: this.perf, get settings() { return self.settings; }, onEnd: s => this.matchOver(s) };
     this.apply(); const q = query.get('q') as Quality | null; if (q) this.engine.setQuality(q);
