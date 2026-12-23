@@ -31,3 +31,4 @@ Actions and default keys: `client/src/game/bindings.ts`. Defaults and ranges: `c
 Set `hud.drawsCursor` / `hud.drawsPrompts` to true to replace GAME's fallback wide-camera cursor and training panel.
 
 ## Cross-area bugs
+- **UI** `client/src/ui/hud.ts` / `hud.css`: in first person the chi ring and stamina bar sit bottom-centre, exactly where the ball at your feet appears while dribbling, so they cover it. Suggested: bottom-left or bottom-right corner in first person (or a thin arc around the crosshair). The key hint above it is fine.
