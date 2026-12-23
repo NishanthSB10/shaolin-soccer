@@ -46,7 +46,7 @@ export class Training {
 
   beforeTick(s: MatchState) {
     const p = s.players[ME], b = s.ball, dt = 1 / 60; s.clock = s.duration; p.chi = CHI_MAX; p.stamina = Math.max(p.stamina, 0.35);
-    if (s.phase === 'goal') { if ((this.goalT += dt) > 2.2) { s.phase = 'play'; s.phaseT = 0; s.slow = 1; this.toPlace = true; } } else { this.goalT = 0; if (s.phase !== 'play') { s.phase = 'play'; s.phaseT = 0; } }
+    if (s.phase === 'goal') { if ((this.goalT += dt) > 1.8) { s.phase = 'play'; s.phaseT = 0; s.slow = 1; this.toPlace = true; } } else { this.goalT = 0; if (s.phase !== 'play') { s.phase = 'play'; s.phaseT = 0; } }
     const rival = this.L[this.i]?.setup === 'rival';
     for (const q of s.players) {
       if (q.id === ME || q.id === KEEPER) continue; const show = q.id === MATE || (q.id === RIVAL && rival);

@@ -216,7 +216,8 @@ export class CameraRig {
         const lx = -dir * 12 * h; c.lookAt(lx, 1.5 + 5 * h, 6 * h); c.q.slerp(o.q, smooth(0.5, 0.98, u)); c.fov = mix(50, o.fov, k); break;
       }
       case 'power': {                                             // hero arc during the wind-up slow-mo; ends behind you, looking where you aim
-        on = me !== null && (me.act === 'powerup' || t < 0.1) && t < 2.2; tin = 0.2; tout = 0.28; if (!me) break;
+        on = me !== null && (me.act === 'powerup' || t < 0.1 || (me.act === 'power' && me.actVar === 0 && !(me.hit & 1024) && !me.grounded)) && t < 2.6;      // leaping powers are worth seeing from outside until the strike
+        tin = 0.2; tout = 0.28; if (!me) break;
         const yaw = this.fpYaw, k = smooth(0, 0.45, me.act === 'powerup' ? me.actT : t), az = yaw + Math.PI + this.side * 2.1 * (1 - k), d = mix(2.5, 2.3, k), h = mix(0.75, 2.05, k);
         c.p.set(me.p[0] + Math.sin(az) * d, me.p[1] + h, me.p[2] + Math.cos(az) * d); c.lookAt(me.p[0], me.p[1] + mix(1.15, 1.6, k), me.p[2]); this.look.look(yaw, this.mode === 'first' ? this.fpPitch * 0.6 : 0); c.q.slerp(this.look.q, smooth(0.35, 1, k)); c.fov = 52; break;
       }

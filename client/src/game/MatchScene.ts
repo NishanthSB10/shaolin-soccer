@@ -1,6 +1,5 @@
 /** One running match on screen: session (offline or online) -> interpolated frame -> players, camera, stadium, effects, HUD, sound. */
-import * as Shared from '@ds/shared';
-import { TEAMS, type Frame, type MatchState, type Phase, type PlayerInput, type SimEvent } from '@ds/shared';
+import { FLOW, TEAMS, passTarget, type Frame, type MatchState, type Phase, type PlayerInput, type SimEvent } from '@ds/shared';
 import type { HudInfo, IAudio, IEngine, IHud, IMatchSession, IPlayers, IPlayerView, IStadium, IVfx, Settings } from '../contracts';
 import { LocalMatch } from '../net';
 import { createVfx } from '../vfx';
@@ -10,8 +9,6 @@ import type { Overlay } from './Overlay';
 import type { Perf } from './Perf';
 import type { Training } from './Training';
 
-type PassFn = (s: MatchState, id: number, yaw?: number, lob?: boolean) => number;
-const passFn = (Shared as unknown as { passTarget?: PassFn }).passTarget;
 export interface Host { engine: IEngine; input: Input; hud: IHud; audio: IAudio; players: IPlayers; overlay: Overlay; perf: Perf; settings: Settings; onEnd(s: MatchState): void }
 export type LoadStep = (k: number, label: string) => void;
 
@@ -52,7 +49,7 @@ export class MatchScene {
   private start() {
     const { input, settings } = this.h, s = this.session, me = s.me >= 0 ? s.view.players[s.me] : null;
     if (me) { input.yaw = me.yaw; input.pitch = 0; }
-    this.rig.reset(settings.cam, s.me); const len = (Shared as unknown as Record<string, unknown>).INTRO_TIME; if (typeof len === 'number') this.rig.introLen = len;
+    this.rig.reset(settings.cam, s.me); this.rig.introLen = FLOW.intro;
     if (this.training) this.training.onPlace = yaw => { input.yaw = yaw; input.pitch = 0; };
   }
   /** Kick-off: hand over the controls. */
@@ -96,7 +93,7 @@ export class MatchScene {
     try { audio.update(f, E.camera); } catch (x) { this.bad('audio.update', x); }
     if (!this.live) return;
     const h = this.info; h.camMode = this.rig.mode; h.ping = s.stats.ping; h.spectating = me < 0; h.cinematic = this.rig.cinematic; h.scoreboard = input.isDown('scoreboard'); h.chargeCurl = me >= 0 && st.players[me].charge > 0.02 ? input.curlNow() : 0;
-    h.passTarget = me >= 0 ? (passFn ? passFn(st, me, input.yaw) : nearest(st, me, input.yaw)) : -1; h.prompt = this.training?.prompt ?? null;
+    h.passTarget = me >= 0 ? passTarget(st, me, input.yaw, input.isDown('lob') || input.isDown('lob2')) : -1; h.prompt = this.training?.prompt ?? null;
     try { hud.update(f, h); } catch (x) { this.bad('hud.update', x); }
     if (!hud.drawsCursor) overlay.cursor(this.rig.mode === 'wide' && me >= 0 && !this.paused && !h.cinematic && input.device === 'mouse', input.curX, input.curY);
     if (!hud.drawsPrompts) overlay.prompt(this.paused ? null : h.prompt);
@@ -128,5 +125,3 @@ const NONE: SimEvent[] = [], END_DELAY = 6;
 /** acts during which the body follows your look */
 const CONTROL = new Set<string>(['move', 'charge', 'ready', 'jump', 'fall', 'land', 'trap', 'hold', 'windstep', 'powerup', 'celebrate']);
 const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
-function nearest(s: MatchState, id: number, yaw: number) { const p = s.players[id]; let b = -1, bc = 1; for (const m of s.players) { if (m.team !== p.team || m.id === id) continue; const dx = m.p[0] - p.p[0], dz = m.p[2] - p.p[2], a = Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - yaw), Math.cos(Math.atan2(dx, dz) - yaw))); if (a < bc) { bc = a; b = m.id; } } return b; }
-
