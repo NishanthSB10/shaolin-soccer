@@ -178,7 +178,7 @@ export function createMenu(root: HTMLElement, app: IApp): IMenu {
     return h('button', { class: `card slot${p ? '' : ' bot'}${mine ? ' me' : ''}`, 'data-k': `s${t}${i}`, disabled: !!p && !mine, css: { '--chi': c.color }, on: { click: () => { if (!p) app.net.send({ t: 'pick', team: t, slot: i }); } } }, av, h('div', { class: 'nm' }, h('b', null, p ? p.name : 'Bot'), h('span', null, p ? `${POSITIONS[i]}, ${c.name}` : POSITIONS[i])), p ? h('span', { class: 'rdy' }, p.host ? 'Host' : p.ready ? 'Ready' : '') : h('span', { class: 'take' }, 'Take spot'));
   }
   function keyList(edit: boolean) {
-    const box = h('div', { class: 'keys' }), groups = [...new Set(ACTIONS.map(a => a.group))];
+    const box = h('div', { class: 'keys' + (edit ? '' : ' card3') }), groups = [...new Set(ACTIONS.map(a => a.group))];
     const draw = () => box.replaceChildren(...groups.map(g => h('div', { class: 'kgrp' }, h('h3', null, g), ACTIONS.filter(a => a.group === g && (edit ? !a.fixed : a.id !== 'perf' && boundTo(S().keys, a.id))).map(a => {
       const lab = keyLabel(boundTo(S().keys, a.id)); if (!edit) return h('div', { class: 'krow' }, h('span', null, a.label), h('span', { class: 'key' }, lab));
       const b = h('button', { class: 'key', 'aria-label': `${a.label}: ${lab}`, on: { click: (ev: Event) => { ev.stopPropagation(); if (capture) return; b.classList.add('wait'); b.textContent = 'Press a key'; capture = (e, code) => { e.preventDefault(); capture = null; if (code !== 'Escape') bind(a.id, code); draw(); (box.querySelector(`[data-a="${a.id}"]`) as HTMLElement | null)?.focus(); }; } } }, lab); b.dataset.a = a.id; return h('div', { class: 'krow' }, h('span', null, a.label), b);
