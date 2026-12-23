@@ -24,7 +24,7 @@ float dsWear(vec2 p,vec3 n){
   vec2 q=vec2(${F(HALF_L)}-abs(p.x),p.y); float g=exp(-dot(q*vec2(.42,.33),q*vec2(.42,.33)))*1.05; vec2 k=vec2(q.x-7.5,q.y); g+=exp(-dot(k,k)*1.1)*.42; g+=exp(-dot(p,p)*.28)*.4;
   float side=smoothstep(1.6,.0,abs(abs(p.y)-${F(HALF_W + 1.5)}))*.16; return clamp((g+side)*uWear*(.35+1.3*n.g)+smoothstep(.72,.95,n.r)*.12*uWear,0.,1.);
 }
-vec3 dsMacro(vec2 p,out float wear,out float str){ vec3 a=texture2D(uNoise,p*.0237).rgb,b=texture2D(uNoise,p*.0931+.37).rgb; wear=dsWear(p,b); str=dsStripe(p); vec3 c=mix(vec3(.86,.95,.84),vec3(1.16,1.05,1.02),a.r)*(.86+.28*b.g); return c*uTurfTint; }
+vec3 dsMacro(vec2 p,out float wear,out float str){ vec3 a=texture2D(uNoise,p*.0237).rgb,b=texture2D(uNoise,p*.0931+.37).rgb; wear=dsWear(p,b); str=dsStripe(p); vec3 c=mix(vec3(.66,.83,.86),vec3(.93,.96,.90),smoothstep(.2,.8,a.r))*(.78+.40*b.g); return c*uTurfTint; }
 float dsLine(vec2 p){                                    // signed distance to the painted area, metres
   vec2 q=abs(p); float w=.05; vec2 o=q-vec2(${F(HALF_L - .05)},${F(HALF_W - .05)}); float d=abs(max(o.x,o.y))-w; if(max(o.x,o.y)>w) return d;
   d=min(d,q.x-w); float r=length(p); d=min(d,abs(r-6.)-w); d=min(d,r-.13);
@@ -75,6 +75,7 @@ float vb=vh.y;
 #endif
 vec3 alb=gc.rgb*macro; alb*=1.+str*(.17-.24*vb*graz);                       // blades lean towards or away from the viewer
 alb=mix(alb,alb*vec3(1.16,1.1,1.02),pow(graz,4.)*.7);
+{ float nr=1.-smoothstep(3.,16.,dsDist); alb*=mix(1.,.50+.95*gc.a,nr*.85); alb*=1.+(texture2D(uNoise,P*.62).b-.5)*.55*nr; }     // blade structure and clumps close to the eye
 float soil=clamp(wear*1.25-gc.a*.55,0.,1.); alb=mix(alb,mix(vec3(.17,.135,.062),vec3(.115,.083,.05),wear)*(.55+.75*gc.a),soil);
 { vec2 fw=fwidth(P); float e=max(length(fw),1e-4), d=dsLine(P+ (gn.xy-.5)*.018*(1.-far)); float cv=clamp(.5-d/e,0.,1.)*min(1.,.1/e*1.1+.05); cv*=mix(smoothstep(.12,.5,gc.a+.12),.88,clamp(dsDist/7.,0.,1.))*(1.-.45*wear); alb=mix(alb,vec3(.62,.64,.6)*(.72+.35*gc.a),cv); }
 vec3 mk=texture2D(uMask,vec2(P.x/${F(PITCH_X * 2)}+.5,P.y/${F(PITCH_Z * 2)}+.5)).rgb; dsMaskV=mk.r;
@@ -87,7 +88,7 @@ diffuseColor.rgb=alb;`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=dsRough;')
         .replace('#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(dsN,0.)).xyz);')
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-reflectedLight.directDiffuse*=dsMaskV; reflectedLight.directSpecular*=dsMaskV*.5; reflectedLight.indirectSpecular*=mix(.55,1.,uWet); reflectedLight.indirectDiffuse*=mk.g*.8+.2;
+reflectedLight.directDiffuse*=dsMaskV; reflectedLight.directSpecular*=dsMaskV*.34; reflectedLight.indirectSpecular*=mix(.55,1.,uWet); reflectedLight.indirectDiffuse*=mk.g*.8+.2;
 { vec3 g=dsLedGlow(vW); reflectedLight.indirectDiffuse+=g*diffuseColor.rgb*mk.g; }
 #if WET
 { vec3 Rw=reflect(-Vd,dsN); float fr=.03+.97*pow(1.-max(dot(Vd,dsN),0.),5.); reflectedLight.indirectSpecular+=dsLedReflect(vW,Rw,dsRough)*fr*uWet; }
@@ -100,7 +101,7 @@ reflectedLight.directDiffuse*=dsMaskV; reflectedLight.directSpecular*=dsMaskV*.5
 
   /* ---- soft secondary flood shadows + contact occlusion, drawn into a small top-down mask with one instanced call ---- */
   private buildMask() {
-    const N = 11 * (1 + this.cfg.floods.length), g = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(2, 2); g.index = q.index; g.setAttribute('position', q.getAttribute('position')); g.instanceCount = 0;
+    const N = 11 * (2 + this.cfg.floods.length), g = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(2, 2); g.index = q.index; g.setAttribute('position', q.getAttribute('position')); g.instanceCount = 0;
     this.blobA = new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4); this.blobB = new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4); this.blobA.setUsage(THREE.DynamicDrawUsage); this.blobB.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aA', this.blobA); g.setAttribute('aB', this.blobB);
     const m = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, transparent: true, blending: THREE.MultiplyBlending, premultipliedAlpha: true,
       vertexShader: 'attribute vec4 aA,aB; varying vec2 vP; varying vec4 vB; void main(){ vP=position.xy; vB=aB; vec2 d=vec2(cos(aA.w),sin(aA.w)); vec2 l=vec2(position.x*(aB.x+aB.y),position.y*aB.y*(1.+.5*(position.x*.5+.5)*step(.01,aB.x))); vec2 w=aA.xy+d*(l.x+aB.x*.96)+vec2(-d.y,d.x)*l.y; gl_Position=vec4(w.x/' + F(PITCH_X) + ',w.y/' + F(PITCH_Z) + ',0.,1.); }',
@@ -112,7 +113,7 @@ reflectedLight.directDiffuse*=dsMaskV; reflectedLight.directSpecular*=dsMaskV*.5
     let n = 0; const S = f.state, fl = this.cfg.floods, P = S.players;
     for (let i = 0; i <= P.length; i++) {
       const ball = i === P.length, p = ball ? S.ball.p : P[i].p, h = Math.max(0, p[1] - (ball ? .11 : 0)), low = ball ? false : P[i].act === 'knockdown' || P[i].act === 'slide', R = ball ? .13 : low ? .6 : .36, up = 1 / (1 + h * 2.2);
-      this.blob(n++, p[0], p[2], 0, 0, R * (1 + h * .8) * 1.25, (ball ? .75 : .62) * up * up, .85);
+      this.blob(n++, p[0], p[2], 0, 0, R * (1 + h * .8) * 1.25, (ball ? .8 : .72) * up * up, .9); if (!ball) this.blob(n++, p[0], p[2], 0, 0, .85 * (1 + h * .5), .34 * up, .8);
       if (this.cfg.floodShadow > 0) for (const [fx, fz] of fl) { const dx = p[0] - fx, dz = p[2] - fz, H = 34, D = Math.hypot(dx, dz), tan = D / H, a = Math.atan2(dz, dx), len = (ball ? .02 : low ? .15 : .78) * tan, r2 = ball ? .12 : .21; this.blob(n++, p[0] + Math.cos(a) * h * tan, p[2] + Math.sin(a) * h * tan, a, Math.max(.02, len), r2 * (1 + h * .25), this.cfg.floodShadow, 0); }
     }
     const g = this.maskMesh.geometry as unknown as THREE.InstancedBufferGeometry; g.instanceCount = n; this.blobA.needsUpdate = this.blobB.needsUpdate = true;
@@ -133,7 +134,7 @@ void main(){
   vec2 r=aA.xy; float a=iT.z*1.5707963; r=mat2(cos(a),sin(a),-sin(a),cos(a))*r; r.x*=iT.w; vec2 p=iT.xy+r*${F(T)}; float t=aB.x, rnd=aA.w, dist=length(p-uCamP.xz);
   float R=aB.z>.5?uR0:uR1; float fade=1.-smoothstep(R*(.45+.35*rnd),R*(.65+.35*rnd),dist);
   float wear,str; vec3 macro=dsMacro(p,wear,str); vec3 mk=texture2D(uMask,vec2(p.x/${F(PITCH_X * 2)}+.5,p.y/${F(PITCH_Z * 2)}+.5)).rgb;
-  float press=1.-mk.b; float h=.03*(.55+.8*fract(rnd*7.13))*fade*(1.-.75*wear)*(1.-press*.62);
+  float press=1.-mk.b; float h=.040*(.5+.8*fract(rnd*7.13))*fade*(1.-.75*wear)*(1.-press*.62);
   if(h<.002){ gl_Position=vec4(2.,2.,2.,1.); return; }
   float an=aA.z+a; vec2 d=vec2(cos(an),sin(an)), sd=vec2(-d.y,d.x);
 #if PATTERN==1
@@ -144,9 +145,9 @@ void main(){
   vec2 lean=d*(.35+.5*fract(rnd*3.7))+bend*.35+vec2(sin(uT*1.7+p.x*1.3+p.y),cos(uT*1.3+p.y*1.7))*.05; lean*=1.+press*1.6;
   float w=(.0011+.0007*rnd+dist*.00042)*(1.-t*t); vec3 pos=vec3(p.x,0.,p.y); pos.y+=h*t*(1.-.18*t); pos.xz+=lean*h*t*t+sd*aB.y*w;
   vec3 N=normalize(vec3(d.x*.45*(1.-t)+sd.x*aB.y*.5,1.,d.y*.45*(1.-t)+sd.y*aB.y*.5)), V=normalize(uCamP-pos);
-  vec3 alb=vec3(.0752,.1349,.0292)*macro*mix(vec3(.8,.86,.8),vec3(1.3,1.18,1.1),fract(rnd*5.3)); if(fract(rnd*17.7)>.955) alb=vec3(.2,.17,.08);
+  vec3 alb=vec3(.0752,.1349,.0292)*macro*mix(vec3(.55,.70,.62),vec3(1.62,1.38,1.22),fract(rnd*5.3)*fract(rnd*5.3)+.12); if(fract(rnd*17.7)>.955) alb=vec3(.2,.17,.08);
   float vb=dot(normalize(V.xz+1e-5),bend); alb*=1.+str*.17-.24*vb*(1.-abs(V.y)); float ln=dsLine(p); alb=mix(alb,vec3(.62,.64,.6),(1.-smoothstep(-.012,.012,ln))*.92*(1.-.45*wear)*smoothstep(.0,.35,t+.25)); alb*=mix(1.,.62,uWet);
-  float occ=mix(.42,1.18,t)*(1.-press*.25); vec3 L=textureLod(uEnv,vec3(N.x*.4,1.,N.z*.4),6.).rgb*uEnvI*(mk.g*.8+.2);
+  float occ=mix(.30,1.30,t)*(1.-press*.25); vec3 L=textureLod(uEnv,vec3(N.x*.4,1.,N.z*.4),6.).rgb*uEnvI*(mk.g*.8+.2);
   #if NUM_DIR_LIGHTS > 0
   for(int i=0;i<NUM_DIR_LIGHTS;i++){ vec3 ld=transformDirectionByInverseViewMatrix(directionalLights[i].direction,viewMatrix); float sh=1.;
     #if NUM_DIR_LIGHT_SHADOWS > 0
@@ -171,7 +172,7 @@ void main(){
   private updateBlades(cam: THREE.Camera) {
     const on = this.blades && cam.position.y < 5; for (const l of this.lods) l.mesh.visible = on; if (!on) return;
     const T = .8, e = cam.matrixWorld.elements, cx = e[12], cz = e[14]; fr.setFromProjectionMatrix(pm.multiplyMatrices((cam as THREE.PerspectiveCamera).projectionMatrix, cam.matrixWorldInverse));
-    for (const l of this.lods) {
+    for (const l of this.lods) { if (l === this.lods[1] && this.r0 <= 0) { l.mesh.visible = false; continue; }
       const R = l === this.lods[0] ? this.r1 : this.r0, a = l.attr.array as Float32Array, k = Math.ceil(R / T); let n = 0; const ix = Math.floor(cx / T), iz = Math.floor(cz / T);
       for (let i = -k; i <= k && n < l.max; i++) for (let j = -k; j <= k && n < l.max; j++) {
         const x = (ix + i + .5) * T, z = (iz + j + .5) * T, d = Math.hypot(x - cx, z - cz); if (d > R + T * .6 || Math.abs(x) > 38 || Math.abs(z) > 24.8) continue; sph.center.set(x, 0, z); sph.radius = .6; if (!fr.intersectsSphere(sph)) continue;
@@ -181,7 +182,7 @@ void main(){
     }
   }
   setQuality(q: Quality) {
-    this.blades = q === 'high' || q === 'ultra'; this.r1 = q === 'ultra' ? 11 : 8; this.r0 = q === 'ultra' ? 4.2 : 3.2; this.U.uR0.value = this.r0; this.U.uR1.value = this.r1;
+    this.blades = q !== 'low'; this.r1 = q === 'ultra' ? 11 : q === 'high' ? 8.5 : 6.5; this.r0 = q === 'ultra' ? 4.2 : q === 'high' ? 3.2 : 0; this.U.uR0.value = this.r0; this.U.uR1.value = this.r1;
     const d = { PATTERN: this.cfg.pattern, WET: this.cfg.wet > 0 ? 1 : 0, ...(q === 'low' ? {} : { TURF_HQ: 1 }) } as Record<string, number>; this.mat.defines = { STANDARD: '', ...d }; this.mat.needsUpdate = true;
   }
   update(r: THREE.WebGLRenderer, scene: THREE.Scene, f: Frame, cam: THREE.Camera) {

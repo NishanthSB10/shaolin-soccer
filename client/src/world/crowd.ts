@@ -28,7 +28,7 @@ void main(){
   vec3 to=cameraPosition-iP; to.y=0.; vec3 toC=normalize(-vec3(iP.x,0.,iP.z)+vec3(0.,0.,1e-3)); vec3 f=normalize(mix(toC,normalize(to),.72)); vec3 rt=normalize(vec3(f.z,0.,-f.x)); float mir=r>.5?1.:-1.;
   float sway=sin(tm*2.+position.y)*.02*position.y*(1.+e*2.); vec3 p=iP+rt*(position.x*1.5*sc+sway)+vec3(0.,position.y*2.25*sc-.03+jump,0.);
   vU=vec2((col+.5+position.x*mir*.985)/16.,1.-((pose+1.-position.y*.99)*192.)/2048.); 
-  vec3 pal[8]=vec3[8](vec3(.55,.55,.52),vec3(.05,.055,.07),vec3(.30,.05,.04),vec3(.06,.12,.26),vec3(.45,.30,.06),vec3(.08,.17,.10),vec3(.32,.33,.36),vec3(.20,.10,.05)); vec3 sh=pal[int(iR.w*7.99)]; float fan=zone==1.||zone==2.?.66:.24; if(fract(iR.w*37.+r)<fan) sh=(zone==2.||(zone!=1.&&r2>.55)?uAway:uHome)*(.7+.6*r); if(zone==5.) sh=vec3(.05,.05,.06); if(zone==6.) sh=vec3(.75,.55,.02); if(zone==4.) sh=vec3(.5,.5,.52); vShirt=sh;
+  vec3 pal[8]=vec3[8](vec3(.42,.41,.38),vec3(.035,.038,.045),vec3(.13,.05,.045),vec3(.05,.07,.12),vec3(.22,.17,.09),vec3(.07,.09,.07),vec3(.20,.21,.23),vec3(.10,.07,.05)); vec3 sh=pal[int(iR.w*7.99)]; float fan=zone==1.||zone==2.?.55:.16; if(fract(iR.w*37.+r)<fan) sh=(zone==2.||(zone!=1.&&r2>.55)?uAway:uHome)*(.55+.6*r); if(zone==5.) sh=vec3(.05,.05,.06); if(zone==6.) sh=vec3(.75,.55,.02); if(zone==4.) sh=vec3(.5,.5,.52); vShirt=sh;
   vL=iC.rgb/255.; vL=vL*vL*uLR; vRt=rt*mir; float fl=step(.9993-uFlash*.02,fract(sin(dot(vec2(floor(uT*9.),r*91.7+r2*13.),vec2(12.98,78.23)))*43758.5))*step(zone,2.5); vFl=fl; vF=vec2(position.x*1.5,position.y*2.25-1.25);
   vec4 mvPosition=viewMatrix*vec4(p,1.); gl_Position=projectionMatrix*mvPosition;
 #include <fog_vertex>

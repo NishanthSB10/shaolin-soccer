@@ -3,7 +3,7 @@ import sys, os; sys.path.insert(0,os.path.dirname(__file__))
 from kit import *
 import bpy                                   # noqa (fail early)
 out=sys.argv[1]; SPP=int(sys.argv[2]) if len(sys.argv)>2 else 32; rng=np.random.default_rng(5); k=K(); R=Ring(46,32,12,step=3.6,cseg=9); n=len(R.p); S=R.s[-1]
-RED,DRED,GOLD,DARK,STEEL,CONC='#8e1410','#3c0a0a','#b98a3c','#14161a','#5a6068','#8d8b86'
+RED,DRED,GOLD,DARK,STEEL,CONC='#4a1210','#200a0a','#8a6a34','#121417','#4c525a','#77756f'; SEA,SEB='#451313','#2b2c31'
 tz=lambda x,z: (lambda q:R.s[q]/S)(np.argmin((R.p[:,0]-x)**2+(R.p[:,1]-z)**2)); T_TUN=tz(0,-32); T_E=tz(46,0); T_W=tz(-46,0); T_S=tz(0,32)
 dT=lambda a,b: np.abs((a-b+.5)%1-.5)*S
 # ---- floor + apron
@@ -36,7 +36,7 @@ def vom(d,y,t,w=2.5,h=2.35,dep=3.4):
     for sx in(-1,1): k.box(q(sx*(w/2+.12),h/2,dep/2),(.24,h,dep),CON,'#a09d96',R=M,skip='b')
     k.box(q(0,h+.12,dep/2-.1),(w+.7,.24,dep+.3),CON,'#a8a59e',R=M,skip=''); k.quad(q(-w/2,0,dep*.8),q(w/2,0,dep*.8),q(w/2,h,dep*.8),q(-w/2,h,dep*.8),PLA,'#d8c49a',.55); k.quad(q(w/2,.02,0),q(-w/2,.02,0),q(-w/2,.02,dep*.8),q(w/2,.02,dep*.8),CON,'#6f6d68'); k.box(q(0,h-.08,.5),(w*.7,.06,.12),PLAIN,'#fff0d0',5.,R=M); k.box(q(0,h+.34,-.1),(1.3,.3,.05),PLAIN,'#1c8a4a',1.2,R=M)
 tunW=lambda t,i: (dT(t,T_TUN)<3.4)&(i<5)
-d1,y1=tier(.38,.95,20,.8,.42,'low',(RED,GOLD),(8,12),vomT,tunW)
+d1,y1=tier(.38,.95,20,.8,.42,'low',(SEA,SEB),(8,12),vomT,tunW)
 for t in vomT: vom(.38+8*.8,.95+8*.42,t)
 # rail on top of the front wall
 for h in(1.55,1.9): sweep(k,R,([(.16,h),(.16,h+.04),(.2,h+.04)],[(PLAIN,STEEL),(PLAIN,STEEL)]))
@@ -53,10 +53,10 @@ for d in(D2+2,D2+4.6): sweep(k,R,([(d+.16,y1+4.08),(d,y1+4.08)],[(PLAIN,'#ffe2b0
 sweep(k,R,([(D2,y1+3.9),(D2,Y2+1.05),(D2+.4,Y2+1.05),(D2+.4,Y2)],[(PAN,DARK),(PLAIN,GOLD),(CON,CONC)])); k.quad
 k.ribbon(R.at(D2-.06,0),y1+4.15,y1+5.5); sweep(k,R,([(D2-.1,y1+3.95),(D2-.1,y1+4.1)],[(PLAIN,'#ffb648',4.)])); sweep(k,R,([(D2-.1,y1+5.55),(D2-.1,y1+5.63)],[(PLAIN,'#ffb648',4.)]))
 # ---- upper tier
-d3,y3=tier(D2+.4,Y2,26,.8,.53,'up',(DRED,RED),(5,9),vomT)
+d3,y3=tier(D2+.4,Y2,26,.8,.53,'up',('#2c0e10','#232429'),(5,9),vomT)
 for t in vomT: vom(D2+.4+5*.8,Y2+5*.53,t)
-sweep(k,R,([(d3,y3),(d3,y3+1.0),(d3+.2,y3+1),(d3+.2,y3),(d3+3.4,y3),(d3+3.4,y3+6.4)],[(PAN,DRED),(PLAIN,GOLD),None,(CON,CONC),(PLA,'#8c4a30',.10)]))
-for i in range(72): t=i/72; p,nn=R.sample(d3+3.1,y3+3.1,t); k.box(p,(1.3,6.4,.7),CON,'#6a6660',R=rot_y(math.atan2(nn[0],nn[2])),skip='tbk'); p,_=R.sample(d3+3.3,y3+2.6,(i+.5)/72); k.box(p,(2.2,2.3,.1),PLA,'#ffcf88',1.1,R=rot_y(math.atan2(_[0],_[2])),skip='tbk')
+sweep(k,R,([(d3,y3),(d3,y3+1.0),(d3+.2,y3+1),(d3+.2,y3),(d3+3.4,y3),(d3+3.4,y3+6.4)],[(PAN,DRED),(PLAIN,GOLD),None,(CON,CONC),(PAN,'#241c1b',0.)]))
+for i in range(72): t=i/72; p,nn=R.sample(d3+3.1,y3+3.1,t); k.box(p,(1.3,6.4,.7),PAN,'#2b2624',R=rot_y(math.atan2(nn[0],nn[2])),skip='tbk'); p,_=R.sample(d3+3.3,y3+2.6,(i+.5)/72); k.box(p,(1.7,1.9,.1),PLA,'#ffcf88',.75,R=rot_y(math.atan2(_[0],_[2])),skip='tbk')
 # ---- roof: S(t) underside
 dO,dI,yO=d3+4.5,4.5,y3+6.2; roofY=lambda t: yO-1.0*t-4.6*t**1.7+1.2*np.sin(np.pi*t); roofD=lambda t: dO+(dI-dO)*t
 tt=np.linspace(0,1,9); sweep(k,R,([(roofD(t),roofY(t)+.55) for t in tt],[(PAN,'#191a1f')]*8)); sweep(k,R,([(dI,roofY(1)+.55),(dI-.35,roofY(1)-.35),(dI-.35,roofY(1)+2.0),(dI+1.2,roofY(1)+2.6)][::1],[(PAN,DARK),(SCALE,GOLD),(PAN,DARK)]))
@@ -95,8 +95,8 @@ for sx in(-1,1):
     scr.append({'c':[round(float(v),3) for v in q(0,0,-.05)],'x':x.round(4).tolist(),'y':y.round(4).tolist(),'w':W,'h':H})
 # ---- tunnel + dugouts on the far side (z=-32)
 def glow(p,s,c,e,M=None): k.box(p,s,PLAIN,c,e,R=M)
-for sx in(-1,1): k.box((sx*2.7,1.6,-31.4),(.5,3.2,5.4),SCALE,GOLD,sub=2); k.box((sx*2.4,1.5,-33),(.1,3,6),PLA,'#5a1410',.05,sub=2)
-k.box((0,3.35,-31.4),(6.2,.5,5.6),PAN,RED,sub=2); k.box((0,3.75,-31.4),(5.4,.3,4.8),SCALE,GOLD,sub=2); k.quad((-2.4,0,-35.6),(2.4,0,-35.6),(2.4,3.1,-35.6),(-2.4,3.1,-35.6),PLA,'#ffd9a0',1.6); glow((0,3.05,-30.4),(4.2,.05,.12),'#ffe6c0',8.); glow((0,3.05,-33),(4.2,.05,.12),'#ffe6c0',8.); k.quad((2.4,.0,-28.4),(-2.4,.0,-28.4),(-2.4,.0,-35.6),(2.4,.0,-35.6),FAB,RED,0,1.5)
+for sx in(-1,1): k.box((sx*2.75,1.6,-31.4),(.3,3.2,5.4),PAN,'#1c1a1b',sub=2); k.box((sx*2.75,1.6,-28.62),(.36,3.2,.12),SCALE,GOLD,sub=2); k.box((sx*2.4,1.5,-33),(.1,3,6),PLA,'#5a1410',.05,sub=2)
+[k.quad(*[(sx*x,y,z) for x,y,z in(((3.4,3.1,-28.3+j*.0),(0,4.15,-28.5),(0,4.15,-34.4),(3.4,3.1,-34.4)) if sx>0 else ((0,4.15,-28.5),(3.4,3.1,-28.3),(3.4,3.1,-34.4),(0,4.15,-34.4)))],PAN,'#241414',0,1.5) for sx in(-1,1) for j in(0,)]; [k.beam((sx*3.45,3.08,-28.4),(0,4.2,-28.5),.16,.22,SCALE,GOLD) for sx in(-1,1)]; [k.beam((sx*3.4,3.1,-28.3),(sx*3.4,3.1,-34.4),.14,.18,SCALE,GOLD) for sx in(-1,1)]; [k.beam((sx*3.36,3.02,-28.32),(0,4.12,-28.42),.05,.05,PLAIN,'#ffb648',7.) for sx in(-1,1)]; k.quad((-3.4,3.1,-28.6),(3.4,3.1,-28.6),(0,4.1,-28.6),(0,4.1,-28.6),PAN,DARK); k.quad((-2.4,0,-35.6),(2.4,0,-35.6),(2.4,3.1,-35.6),(-2.4,3.1,-35.6),PLA,'#ffd9a0',1.6); glow((0,3.05,-30.4),(4.2,.05,.12),'#ffe6c0',8.); glow((0,3.05,-33),(4.2,.05,.12),'#ffe6c0',8.); k.quad((2.4,.0,-28.4),(-2.4,.0,-28.4),(-2.4,.0,-35.6),(2.4,.0,-35.6),FAB,RED,0,1.5)
 for i in range(7): x=-2.25+i*.75; k.beam((x,3.05,-28.6),(x,3.05,-34.5),.08,.12,PLAIN,GOLD)
 for sx in(-1,1):
     cx=sx*12.; a=np.linspace(0,1,7); prof=[(-29.3-1.5*math.sin(u*1.5),.1+2.15*u**.75) for u in a]; prof=[(-31.0,.0),(-31.25,.9),(-31.05,1.6),(-30.5,2.15),(-29.7,2.42),(-29.0,2.45)]
@@ -124,8 +124,8 @@ for b in banks: L.append(dict(pos=[b[i]+b[3+i]*.4 for i in range(3)],dir=b[3:],s
 for i in range(28):
     t=(i+.5)/28; p,nn=R.sample(dI+1.5,roofY(1)-1.2,t); q,_=R.sample(24,20,t); L.append(dict(pos=p,dir=(q-p),size=(3,1.2),power=2600,color=(1,.9,.78),spread=150))
 for i in range(24):
-    t=(i+.5)/24; p,nn=R.sample(d3+1.5,y3+1.4,t); q,_=R.sample(dI+8,roofY(.75),t); L.append(dict(pos=p,dir=(q-p),size=(6,.8),power=2600,color=(1,.62,.34),spread=140)); p,nn=R.sample(dI+2.2,roofY(1)-1.6,t); q,_=R.sample(dI+22,roofY(.35),t); L.append(dict(pos=p,dir=(q-p),size=(5,.6),power=1300,color=(1,.72,.45),spread=150))
+    t=(i+.5)/24; p,nn=R.sample(d3+1.5,y3+1.4,t); q,_=R.sample(dI+8,roofY(.75),t); L.append(dict(pos=p,dir=(q-p),size=(6,.8),power=1500,color=(1,.62,.36),spread=110)); p,nn=R.sample(dI+2.2,roofY(1)-1.6,t); q,_=R.sample(dI+22,roofY(.35),t); L.append(dict(pos=p,dir=(q-p),size=(5,.6),power=1300,color=(1,.72,.45),spread=150))
 B=bake(k,SPP,L,sky=(.004,.006,.012)); P,N,*_=k.merged(); B=smooth_bake(P,N,B,1.6 if SPP<100 else 1.1)
-low=(P[:,1]>2)&(P[:,1]<9)&(N[:,1]>.6); med=np.median(B[low].mean(1)); print('median stand light',med); B=B*(.40/med)
+low=(P[:,1]>2)&(P[:,1]<9)&(N[:,1]>.6); med=np.median(B[low].mean(1)); print('median stand light',med); B=B*(.27/med)
 seats=np.concatenate(k.seats); seats[:,3:6]=seat_light(k,B,seats); k.seats=[seats]
 k.meta={'banks':banks,'screens':scr,'roofY':float(roofY(1)),'tifos':tif,'menu':{'r':[33,21],'y':9,'look':9.5,'sp':.045}}; save(k,f'{out}/dragon.dsw',B,4.)

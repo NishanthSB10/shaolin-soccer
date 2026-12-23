@@ -8,7 +8,7 @@ uniform mediump sampler2DArray uLed; uniform float uLedT,uLedI,uLedGoal; uniform
 #define LED_OFF 0.
 #endif
 vec3 dsLed(float s,float v,float lod){
-  float T=uLedT/9., k=floor(T), f=fract(T); float a=mod(k*5.+2.+LED_OFF,14.), b=mod(k*5.+7.+LED_OFF,14.); float w=smoothstep(.9,.985,f+.015*sin(v*6.28+s*.4)); vec2 u=vec2(s/32.,v);
+  float T=uLedT/9., k=floor(T), f=fract(T); float a=mod(k*5.+9.+LED_OFF,14.), b=mod(k*5.+14.+LED_OFF,14.); float w=smoothstep(.9,.985,f+.015*sin(v*6.28+s*.4)); vec2 u=vec2(s/32.,v);
   vec3 A=textureLod(uLed,vec3(u.x+f*.18,u.y,a),lod).rgb; if(w>0.) A=mix(A,textureLod(uLed,vec3(u.x,u.y,b),lod).rgb,step(fract(s/4.),w));
   if(uLedGoal>0.){ vec3 G=textureLod(uLed,vec3(u.x-uLedT*.22,u.y,14.),lod).rgb*uLedCol*1.5; float st=step(.5,fract(s*.25-uLedT*2.2+abs(v-.5)*.6)); G+=uLedCol*st*.22; A=mix(A,G*(.75+.25*sin(uLedT*22.)),min(uLedGoal,1.)); }
   return A*uLedI;
