@@ -75,7 +75,7 @@ html { font-size: clamp(12px, min(2vh, 1.14vw), 46px); }
 .banner:focus-visible { outline: none; } .banner:focus-visible b, .banner:hover b { text-decoration: underline; text-decoration-thickness: .16rem; text-underline-offset: .4rem; }
 
 /* ---------- fighter ---------- */
-.fighter::before { background: linear-gradient(90deg, rgba(11, 26, 32, .9), rgba(11, 26, 32, .06) 36%, rgba(11, 26, 32, .06) 64%, rgba(11, 26, 32, .88)), linear-gradient(transparent 58%, rgba(11, 26, 32, .82)); }
+.fighter::before { background: linear-gradient(90deg, rgba(11, 26, 32, .94), rgba(11, 26, 32, .82) 22%, rgba(11, 26, 32, .05) 40%, rgba(11, 26, 32, .05) 62%, rgba(11, 26, 32, .82) 78%, rgba(11, 26, 32, .94)), linear-gradient(transparent 58%, rgba(11, 26, 32, .82)); }
 .split { flex: 1; min-height: 0; display: flex; justify-content: space-between; align-items: center; }
 .who { width: 21rem; } .who h2 { font: 400 5rem/.92 var(--brush); } .who .ttl { font-size: 1.3rem; font-weight: 700; color: var(--chi); margin: .7rem 0 .5rem; } .who .bio { font-size: 1.1rem; max-width: 19rem; }
 .stats { margin-top: 1.6rem; display: grid; grid-template-columns: 6rem 1fr; gap: .62rem 1rem; align-items: center; width: 19rem; font-weight: 600; font-size: 1rem; }
@@ -169,3 +169,4 @@ html { font-size: clamp(12px, min(2vh, 1.14vw), 46px); }
 .toast { position: absolute; left: 50%; bottom: 3rem; transform: translate(-50%, 1rem); opacity: 0; background: var(--rice); color: #10222a; font-weight: 700; padding: .8rem 1.4rem; border-radius: .35rem; transition: opacity .2s, transform .3s var(--out); pointer-events: none; } .toast.on { opacity: 1; transform: translate(-50%, 0); }
 @media (max-aspect-ratio: 3/2) { .logo { width: 34vw; } }
 @media (prefers-reduced-motion: reduce) { .ds *, .ds *::before, .ds *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; } }
+.stadium[data-id='temple'] { background: linear-gradient(200deg, #c9803a, #3a2430 70%); } .stadium[data-id='harbor'] { background: linear-gradient(200deg, #4a2a7a, #0d2b3f 70%); } .stadium[data-id='dragon'] { background: linear-gradient(200deg, #8c2418, #1a1c33 70%); }

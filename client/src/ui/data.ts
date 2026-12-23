@@ -1,6 +1,6 @@
 import { CHARS, DEFAULT_LINEUP, AWAY_LINEUP, TEAMS, NUM_PLAYERS, TEAM_SIZE, type CharId, type Difficulty, type MatchSetup, type MatchState, type PowerKind, type SimEvent, type Frame, type StadiumId, type Team } from '@ds/shared';
 export const STADIUMS: { id: StadiumId; name: string; line: string }[] = [
-  { id: 'dragon', name: 'Dragon Arena', line: 'Floodlights and a full house' },
+  { id: 'dragon', name: 'Dragon Crown Arena', line: 'Floodlights and a full house' },
   { id: 'temple', name: 'Cloud Temple', line: 'Golden hour, falling petals' },
   { id: 'harbor', name: 'Neon Harbor', line: 'Midnight rain by the docks' },
 ];

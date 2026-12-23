@@ -26,7 +26,7 @@ export class Mixer {
   constructor(readonly ctx: BaseAudioContext, readonly bank: Bank, rng = Math.random) {
     const c = ctx, g = (v: number, to: AudioNode) => { const n = c.createGain(); n.gain.value = v; n.connect(to); return n; };
     // master: gain -> fast limiter with 2.5 dB of headroom above the threshold
-    const lim = c.createDynamicsCompressor(); lim.threshold.value = -5; lim.knee.value = 3; lim.ratio.value = 20; lim.attack.value = .001; lim.release.value = .14; const trim = g(.74, c.destination); lim.connect(trim);      // Chrome adds make-up gain; trim takes it back out
+    const lim = c.createDynamicsCompressor(); lim.threshold.value = -5; lim.knee.value = 3; lim.ratio.value = 20; lim.attack.value = .001; lim.release.value = .14; const trim = g(.86, c.destination); lim.connect(trim);      // Chrome adds make-up gain; trim takes it back out
     const clip = c.createWaveShaper(); { const n = 1025, k = new Float32Array(n); for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1, a = Math.abs(x); k[i] = Math.sign(x) * (a < .7 ? a : .7 + .17 * Math.tanh((a - .7) / .17)); } clip.curve = k; clip.oversample = '2x'; } trim.disconnect(); trim.connect(clip); clip.connect(c.destination);
     this.master = g(1, lim); this.dull = c.createBiquadFilter(); this.dull.type = 'lowpass'; this.dull.frequency.value = 20000; this.dull.Q.value = .5; this.dull.connect(this.master);
     this.world = g(1, this.dull); this.sfx = g(1, this.world); this.crowd = g(1, this.world); this.music = g(1, this.dull); this.ui = g(1, this.master);

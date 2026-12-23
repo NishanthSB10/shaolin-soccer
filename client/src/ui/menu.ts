@@ -44,7 +44,7 @@ export function createMenu(root: HTMLElement, app: IApp): IMenu {
   function render() {
     const n = stack.at(-1)!; cur = n; refresh = null; capture = null; clearInterval(tick);
     if (n !== 'fighter' && n !== 'lobby') showChar(null, pick.team);
-    const next = SCREENS[n](); next.dataset.screen = n; if (scr) scr.replaceWith(next); else el.prepend(next); scr = next; el.hidden = false;
+    const next = SCREENS[n](); next.dataset.screen = n; if (scr) scr.replaceWith(next); else el.prepend(next); scr = next; el.hidden = false; root.classList.add('menu-on');
     if (!el.contains(toastEl)) el.append(toastEl);
     (next.querySelector<HTMLElement>('[autofocus]') ?? next.querySelector<HTMLElement>('[data-main]:not(:disabled)'))?.focus({ preventScroll: true });
   }
@@ -72,7 +72,7 @@ export function createMenu(root: HTMLElement, app: IApp): IMenu {
     },
 
     match() {
-      const st = h('div', { class: 'stadiums' }, STADIUMS.map(s => h('button', { class: 'card stadium', 'aria-pressed': String(pick.stadium === s.id), on: { click: (e: Event) => { pick.stadium = s.id; save(); pressed(st, e.currentTarget as Element); app.previewStadium(s.id).catch(() => {}); } } }, img(`stadium-${s.id}.webp`), h('div', { class: 'shade' }), ink('g-' + s.id), h('b', null, s.name), h('span', null, s.line))));
+      const st = h('div', { class: 'stadiums' }, STADIUMS.map(s => h('button', { class: 'card stadium', 'data-id': s.id, 'aria-pressed': String(pick.stadium === s.id), on: { click: (e: Event) => { pick.stadium = s.id; save(); pressed(st, e.currentTarget as Element); app.previewStadium(s.id).catch(() => {}); } } }, img(`stadium-${s.id}.webp`), h('div', { class: 'shade' }), ink('g-' + s.id), h('b', null, s.name), h('span', null, s.line))));
       const posName = h('h3', null, 'Your position: ' + POSITIONS[pick.slot].toLowerCase());
       const pitch = h('div', { class: 'pitch' }, SPOTS.map(([x, y], i) => h('button', { class: 'spot', title: POSITIONS[i], 'aria-label': POSITIONS[i], 'aria-pressed': String(pick.slot === i), css: { left: `${6 + x * 88}%`, top: `${y * 100}%` }, on: { click: (e: Event) => { pick.slot = i; save(); pressed(pitch, e.currentTarget as Element); posName.textContent = 'Your position: ' + POSITIONS[i].toLowerCase(); } } })));
       const len = h('div', { class: 'row' }, LENGTHS.map(s => h('button', { class: 'card opt', 'aria-pressed': String(pick.duration === s), on: { click: (e: Event) => { pick.duration = s; save(); pressed(len, e.currentTarget as Element); } } }, h('big', null, s / 60), 'min')));
@@ -226,7 +226,7 @@ export function createMenu(root: HTMLElement, app: IApp): IMenu {
       else stack.push(which);
       render();
     },
-    hide() { el.hidden = true; cur = ''; clearInterval(tick); preview = null; scr?.remove(); scr = null; (document.activeElement as HTMLElement | null)?.blur?.(); },
+    hide() { el.hidden = true; root.classList.remove('menu-on'); cur = ''; clearInterval(tick); preview = null; scr?.remove(); scr = null; (document.activeElement as HTMLElement | null)?.blur?.(); },
     progress(k, label) { if (cur !== 'loading') { data ??= {}; stack = ['loading']; render(); } scr!.setAttribute('aria-valuenow', String(Math.round(k * 100))); if (label) scr!.setAttribute('aria-valuetext', label); scr!.querySelector<HTMLElement>('.b')?.style.setProperty('--p', Math.min(1, k).toFixed(3)); },
   };
 }
