@@ -1,4 +1,4 @@
-/** Frame pacing: turns noisy rAF timestamps into an even dt (snapped to whole refresh intervals; the rounding error is paid back a little per frame). */
+/** Frame pacing: turns noisy rAF timestamps into an even dt (snapped to whole refresh intervals; the difference is paid back a few percent per frame). */
 export class Pacer {
   period = 1 / 60; raw = 1 / 60;
   private last = -1; private err = 0; private ring = new Float64Array(31); private sorted = new Float64Array(31); private n = 0;
@@ -8,10 +8,11 @@ export class Pacer {
     const raw = Math.max(0, (ts - this.last) / 1000); this.last = ts; this.raw = raw;
     if (raw > 0.25 || raw < 1e-4) { this.err = 0; return raw; }                      // hitch or duplicate timestamp: report as is
     this.ring[this.n++ % 31] = raw;
-    if (this.n % 15 === 0 && this.n >= 30) { this.sorted.set(this.ring); this.sorted.sort(); this.period = this.sorted[15]; }
+    if (this.n % 15 === 0 && this.n >= 30) { this.sorted.set(this.ring); this.sorted.sort(); const m = this.sorted[15]; if (this.n === 30 || Math.abs(m / this.period - 1) > 0.05) { this.period = m; this.err = 0; } }
     const k = Math.round(raw / this.period);
     if (this.n < 30 || k < 1 || k > 4 || Math.abs(raw - k * this.period) > 0.3 * this.period) return raw;      // variable refresh or GPU-bound: trust the clock
-    const base = k * this.period; this.err += raw - base; const pay = Math.max(-0.04 * this.period, Math.min(0.04 * this.period, this.err)); this.err -= pay; return base + pay;
+    this.period += (raw / k - this.period) * 0.004;                                                            // slow: a real display never changes its rate
+    const base = k * this.period; this.err += raw - base; const pay = this.err * 0.03; this.err -= pay; return base + pay;
   }
 }
 /** Ticks from a worker: rAF stops in a hidden or covered tab, worker timers do not. */

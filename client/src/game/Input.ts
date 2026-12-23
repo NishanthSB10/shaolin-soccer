@@ -104,7 +104,7 @@ export class Input {
   // ---------------------------------------------------------------- buttons
   private down(i: number) { if (this.held[i]++ === 0) { this.edge(i); if (i === ID.sprint && this.settings().toggleSprint) this.sprintOn = !this.sprintOn; this.onAction(ACTIONS[i].id, true); } }
   private up(i: number) { if (this.held[i] && --this.held[i] === 0) { this.edge(i); if (i === ID.shoot || i === ID.power) { this.curlVal = this.curlNow(); this.curlHold = 3; } this.onAction(ACTIONS[i].id, false); } }
-  private edge(i: number) { this.queued[i] = this.queued[i] >= 3 ? 2 : this.queued[i] + 1; }
+  private edge(i: number) { this.queued[i] = this.queued[i] >= 6 ? 5 : this.queued[i] + 1; }
   press(code: string) { if (this.codes.has(code)) return; const l = this.map.get(code); if (!l) return; this.codes.add(code); for (const i of l) this.down(i); }
   release(code: string) { if (!this.codes.delete(code)) return; const l = this.map.get(code); if (l) for (const i of l) this.up(i); }
   pulse(code: string) { const l = this.map.get(code); if (l) for (const i of l) { this.down(i); this.up(i); } }

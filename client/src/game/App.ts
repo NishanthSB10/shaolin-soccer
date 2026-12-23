@@ -133,7 +133,7 @@ export class App implements IApp {
       case 'camera': s.rig.toggle(s.session.me); this.settings.cam = s.rig.mode; storeSettings(this.settings); if (s.training) s.training.switchedCam = true; break;
       case 'reset': s.training?.reset(); break;
       case 'shoot': case 'jump': s.rig.skip(); break;
-      case 'chat1': case 'chat2': case 'chat3': case 'chat4': { const id = Number(a[4]) - 1; if (s.session.online) this.net.send({ t: 'chat', id }); else this.hud.chat?.(s.session.me, id); break; }
+      case 'chat1': case 'chat2': case 'chat3': case 'chat4': if (this.input.device === 'pad' && s.session.online) this.net.send({ t: 'chat', id: Number(a[4]) - 1 }); break;      // the HUD listens to the keyboard itself
     }
   }
   private pause() {
