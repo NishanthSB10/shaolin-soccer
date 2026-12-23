@@ -8,7 +8,7 @@ import { bounceEv, predictBall, solveLob } from './ball';
 import { busy } from './movement';
 import { clamp, def, dirOf, giveChi, height, hyp, key, noise, rand, setAct, slowmo, smooth, wrap, type Ctx } from './util';
 
-export const KEEPER = { holdMax: 4, diveSpeed: 3.1, diveAgility: 2.0, reach: 0.22, standReach: 0.3, catchStand: 17, catchDive: 13.5, powerSave: { none: 1, dragon: 0.36, cyclone: 0.4, comet: 0.34, quake: 0.36, vortex: 0.4, palm: 0.42 } };
+export const KEEPER = { holdMax: 4, diveSpeed: 3.1, diveAgility: 2.0, reach: 0.22, standReach: 0.3, catchStand: 17, catchDive: 13.5, powerSave: { none: 1, dragon: 0.38, cyclone: 0.68, comet: 0.42, quake: 0.46, vortex: 0.5, palm: 0.34 } };
 const q: Vec3 = [0, 0, 0], a: Vec3 = [0, 0, 0], w: Vec3 = [0, 0, 0], v: Vec3 = [0, 0, 0];
 
 export const isHolding = (c: Ctx, p: PlayerState) => c.s.ball.owner === p.id && (p.act === 'hold' || p.act === 'catch' || p.act === 'throw');
@@ -44,12 +44,17 @@ function dive(c: Ctx, p: PlayerState, n: PlayerInput) {
   let ix = 0, iz = 0; if (l > 0.3) { ix = (Math.sin(p.yaw) * n.mz - Math.cos(p.yaw) * n.mx) / l; iz = (Math.cos(p.yaw) * n.mz + Math.sin(p.yaw) * n.mx) / l; }
   // when will the ball pass closest to him, and where
   const dx0 = b.p[0] - p.p[0], dz0 = b.p[2] - p.p[2], v2 = b.v[0] * b.v[0] + b.v[2] * b.v[2]; let t = v2 > 9 ? clamp(-(dx0 * b.v[0] + dz0 * b.v[2]) / v2, 0.06, 0.8) : 0.25;
-  if (b.power !== 'none') t = Math.min(t, 0.45); predictBall(b, t, q);
-  let dx = q[0] - p.p[0], dz = q[2] - p.p[2]; if (v2 > 60) { const k = (dx * b.v[0] + dz * b.v[2]) / v2; dx -= b.v[0] * k; dz -= b.v[2] * k; }      // sideways across the shot
+  predictBall(b, t, q); const pw = b.power !== 'none';
+  if (pw) {                                                                                         // chi can be felt: he reads where it bends to
+    const T = Math.max(0.02, hyp(b.aim[0] - b.p[0], b.aim[2] - b.p[2]) / Math.max(10, b.powV)), u = clamp((p.p[0] - b.p[0]) / ((b.aim[0] - b.p[0]) || 1), 0, 1); t = T * u;
+    for (let k = 0; k < 3; k++) q[k] = b.p[k] + b.v[k] * t + (b.aim[k] - b.p[k] - b.v[k] * T) * u * u;
+    q[0] = p.p[0]; t = Math.min(t, 0.45);
+  }
+  let dx = q[0] - p.p[0], dz = q[2] - p.p[2]; if (v2 > 60 && !pw) { const k = (dx * b.v[0] + dz * b.v[2]) / v2; dx -= b.v[0] * k; dz -= b.v[2] * k; }      // sideways across the shot
   let dist = hyp(dx, dz), high = clamp((q[1] - 0.5) / 1.7, 0, 1);
   const agrees = l < 0.3 || dx * ix + dz * iz > -0.15 * dist;
   if (!agrees || dist > 7) { dx = l > 0.3 ? ix : dx / dist; dz = l > 0.3 ? iz : dz / dist; dist = 2.6; high = clamp(0.35 + p.pitch, 0, 1); q[1] = 0.3 + 1.9 * high; if (hyp(dx, dz) < 0.01) dz = 1; t = 0.35; }
-  const dl = hyp(dx, dz) || 1, need = Math.max(0, dist - 0.85) / Math.max(t, 0.12), v = clamp(need, 0.4, max), side = Math.min(dist, 0.95);
+  const dl = hyp(dx, dz) || 1, need = Math.max(0, dist - 0.85) / Math.max(t, 0.12), v = clamp(need, 0.4, pw ? max * 1.7 : max), side = Math.min(dist, 0.95);
   const L = clamp(Math.atan2(side, Math.max(0.02, q[1] - 0.62)), 0.1, 1.5), lean = L / 1.5, rise = q[1] - (0.62 + 1.3 * Math.cos(L));
   setAct(p, 'dive', wrap(Math.atan2(dx, dz) - p.yaw) > 0 ? -lean : lean); p.actDir = Math.atan2(dx, dz); p.aimP = high; p.skillCd = 1.1; p.arm = 0; p.charge = 0; p.buf = 0;
   p.v[0] = dx / dl * v; p.v[2] = dz / dl * v; p.v[1] = clamp(rise > 0.05 ? rise / Math.max(t, 0.15) + 6.5 * t : lean > 0.5 ? 1.4 : 0.6, 0.6, 5); p.grounded = false;

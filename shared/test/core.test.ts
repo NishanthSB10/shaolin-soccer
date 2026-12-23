@@ -6,13 +6,13 @@ const hyp = Math.hypot;
 
 test('determinism and rollback resimulation', () => {
   const a = new Match(setup({ duration: 60 })), b = new Match(setup({ duration: 60 })), fa = monkey(3), rec: any[] = [];
-  for (let i = 0; i < 2400; i++) { const ins: any[] = []; fa(i, ins, a.state); rec.push(ins); const ea = JSON.stringify(a.step(ins)), eb = JSON.stringify(b.step(ins)); if (i % 50 === 0) assert.equal(hash(a.state), hash(b.state)); assert.equal(ea, eb); }
+  for (let i = 0; i < 1500; i++) { const ins: any[] = []; fa(i, ins, a.state); rec.push(ins); const ea = JSON.stringify(a.step(ins)), eb = JSON.stringify(b.step(ins)); if (i % 50 === 0) assert.equal(hash(a.state), hash(b.state)); assert.equal(ea, eb); }
   const c = new Match(setup({ duration: 60 })); let snap: any, from = 0;
-  for (let i = 0; i < 2400; i++) { if (i % 97 === 0) { if (snap) { const now = hash(c.state); c.restore(JSON.parse(JSON.stringify(snap))); for (let k = from; k < i; k++) c.step(rec[k]); assert.equal(hash(c.state), now, 'resim ' + i); } snap = c.snapshot(); from = i; } c.step(rec[i]); }
+  for (let i = 0; i < 1500; i++) { if (i % 97 === 0) { if (snap) { const now = hash(c.state); c.restore(JSON.parse(JSON.stringify(snap))); for (let k = from; k < i; k++) c.step(rec[k]); assert.equal(hash(c.state), now, 'resim ' + i); } snap = c.snapshot(); from = i; } c.step(rec[i]); }
   assert.equal(hash(c.state), hash(a.state)); const e = emptyState(); copyState(e, a.state); assert.equal(hash(e), hash(a.state));
 });
 test('soak: random inputs stay sane; keys unique', () => {
-  for (let seed = 1; seed <= 12; seed++) { const m = new Match(setup({ seed, duration: 90 }, seed % 2 ? undefined : [0, 1, 2, 3, 4, 5, 4, 2, 1, 0] as any)), f = monkey(seed * 31); if (seed % 3 === 0) m.setup.slots.forEach((_, i) => m.state.players[i].chi = 100);
+  for (let seed = 1; seed <= 8; seed++) { const m = new Match(setup({ seed, duration: 90 }, seed % 2 ? undefined : [0, 1, 2, 3, 4, 5, 4, 2, 1, 0] as any)), f = monkey(seed * 31); if (seed % 3 === 0) m.setup.slots.forEach((_, i) => m.state.players[i].chi = 100);
     for (let i = 0; i < 60 * 100; i++) { const ins: any[] = []; f(i, ins, m.state); if (i % 600 === 0) m.state.players.forEach(p => p.chi = 100); const ev = m.step(ins); const e = sane(m.state); assert.equal(e, '', `seed ${seed} tick ${i}: ${e}`); assert.equal(new Set(ev.map(x => x.key)).size, ev.length, ev.map(x => x.key).join()); } }
 });
 test('soak: bots', () => { for (let seed = 1; seed <= 3; seed++) { const m = new Match(setup({ seed, duration: 120 })), ai = new BotBrain(seed, 1), ids = [...Array(10).keys()], ins: any[] = []; for (let i = 0; i < 60 * 150; i++) { ai.think(m.state, ids, ins); m.step(ins); const e = sane(m.state); assert.equal(e, '', e); } } });

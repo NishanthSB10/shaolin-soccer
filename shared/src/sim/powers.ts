@@ -2,7 +2,7 @@
 import { BALL_R, HALF_W } from '../constants';
 import { BTN, type PlayerInput, type PlayerState, type PowerKind, type Vec3 } from '../types';
 import { POWER, POWER_COST, QUAKE_STOMP, WINDUP } from './acts';
-import { assistGoal, lookPoint } from './aim';
+import { assistGoal, inBox, lookPoint } from './aim';
 import { endPower, gain, ironClad, knock, loose, shock, stagger, touchBy } from './actions';
 import { keeperTouch } from './keeper';
 import { busy } from './movement';
@@ -143,7 +143,7 @@ function defend(c: Ctx, p: PlayerState, k: Kind) {
     brake(p, 7, dt); fall(p, dt); p.actDir = p.yaw;
     if (take && d < 17 && Math.abs(wrap(Math.atan2(dx, dz) - p.yaw)) < 1.3) {
       if (own && p.actT > 0.18) { loose(c, own); stagger(c, own, -dx, -dz, 2.5, 0.35); own.cd = 0.5; b.owner = -1; }
-      if (b.owner < 0) { const v = clamp(d * 4.5, 7, 17), f = 1 - Math.exp(-9 * dt); b.v[0] += (-dx / d * v - b.v[0]) * f; b.v[2] += (-dz / d * v - b.v[2]) * f; b.v[1] += ((0.35 - b.p[1]) * 5 - b.v[1]) * f; b.passTo = -1; if (d < 1) { gain(c, p, !!own); b.v[0] = b.v[2] = 0; p.hit |= 1024; setAct(p, 'move'); return; } }
+      if (b.owner < 0) { const v = clamp(d * 4.5, 7, 17), f = 1 - Math.exp(-9 * dt); b.v[0] += (-dx / d * v - b.v[0]) * f; b.v[2] += (-dz / d * v - b.v[2]) * f; b.v[1] += ((0.35 - b.p[1]) * 5 - b.v[1]) * f; b.passTo = -1; if (d < 1) { gain(c, p, true); b.v[0] = b.v[2] = 0; p.hit |= 1024; setAct(p, 'move'); return; } }
     }
   } else if (k === 'comet') {
     const u = p.actT / 0.5; if (u < 1) { p.v[1] = u < 0.55 ? 13 * (1 - u / 0.6) : -(0.5 + (u - 0.55) * 45); p.grounded = p.actT > 0.1 && p.p[1] <= 0.02; }
@@ -170,10 +170,10 @@ export function powerContacts(c: Ctx, near: Int8Array, nn: number) {
     if (!pow || !by) continue;
     if ((defending(p, 'dragon') || defending(p, 'cyclone') || defending(p, 'comet')) && d < 1.3 && y < 2.6 && y > -0.5) { clash(c, p, 0.7); return; }
     if (b.hits & (1 << p.id)) continue;
-    if (p.slot === 0 && keeperTouch(c, p)) { if (b.power === 'none') return; continue; }
+    if (p.slot === 0 && inBox(p) && p.stun <= 0 && p.act !== 'getup') { if (keeperTouch(c, p) && b.power === 'none') return; continue; }      // hands decide
     const S = SHOT[b.power as Kind]; if (d > S.r + 0.25 || y > height(p) + S.r * 0.6 || y < -S.r - 0.2 || p.act === 'knockdown') continue;
     if (p.immune > 0) { b.hits |= 1 << p.id; continue; }                                             // slipped past it
-    b.hits |= 1 << p.id; b.powV *= 0.93; const sd = Math.sign(-b.v[2] * -dx + b.v[0] * -dz) || 1, h = hyp(b.v[0], b.v[2]) || 1;
+    b.hits |= 1 << p.id; b.powV *= 0.9; b.aim[1] = Math.max(BALL_R, b.aim[1] + (b.power === 'quake' ? 0.5 : 1.1) * noise(s)); b.aim[2] += 1.7 * noise(s); const sd = Math.sign(-b.v[2] * -dx + b.v[0] * -dz) || 1, h = hyp(b.v[0], b.v[2]) || 1;
     knock(c, p, b.v[0] / h - b.v[2] / h * sd * 0.7, b.v[2] / h + b.v[0] / h * sd * 0.7, 9, 4.5); let m = b.hits, cnt = 0; while (m) { cnt += m & 1; m >>= 1; }
     if (cnt >= S.bodies) { endPower(c); b.v[0] *= 0.35; b.v[2] *= 0.35; b.v[1] = 5; touchBy(c, p.id); b.shotT = 0; return; }
   }
