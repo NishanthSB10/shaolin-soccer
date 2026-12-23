@@ -31,7 +31,7 @@ export class CameraRig {
   private dip = new Bounce(15, 0.5); private nod = new Bounce(20, 0.55); private tilt = new Bounce(13, 0.45); private punch = new Bounce(14, 0.6);
   private drib = new Spring(0, 5.5); private dribHold = 0; private lookIdle = 0;
   private fy = new Spring(0, 11); private fp2 = new Spring(0, 8); private focusK = new Spring(0, 14); private focusOn = false;
-  private focus = new Spring3(3.4); private wideInit = false;
+  private aimAt = new Spring3(7); private focus = new Spring3(4.6); private wideInit = false;
   private kind: Cine = 'none'; private cineT = 0; private cineW = 0; private cineGoal = 0; private who = -1; private skipped = false; private side = 1; private orbit = 0;
   private lastX = 0; private lastZ = 0; private fresh = true;
   private eye = new THREE.Vector3(); private tmp = new THREE.Vector3(); private ray = new THREE.Vector3(); private e = new THREE.Euler();
@@ -179,8 +179,9 @@ export class CameraRig {
     const bx = b.p[0] + clamp(b.v[0] * 0.28, -5, 5), bz = b.p[2] + clamp(b.v[2] * 0.2, -3, 3), k = me ? 0.45 : 0;
     const mx = me ? me.p[0] + Math.sin(inp.yaw) * 2.5 : 0, mz = me ? me.p[2] + Math.cos(inp.yaw) * 1.5 : 0, spread = me ? Math.hypot(b.p[0] - me.p[0], (b.p[2] - me.p[2]) * 1.5) : 10;
     const tx = clamp(mix(bx, mx, k), -HALF_L + 5, HALF_L - 5), tz = clamp(mix(bz, mz, k), -HALF_W + 5, HALF_W - 4), auto = 1 + 0.35 * smooth(14, 46, spread);
-    if (!this.wideInit) { this.wideInit = true; this.focus.set(tx, 0, tz); this.zoomS.set(this.zoom * auto); }
-    this.focus.to(tx, Math.min(b.p[1], 6) * 0.25, tz, dt); const z = this.zoomS.to(this.zoom * auto, dt, 3), w = this.wd, fx = this.focus.x.x, fz = this.focus.z.x;
+    if (!this.wideInit) { this.wideInit = true; this.focus.set(tx, 0, tz); this.aimAt.set(tx, 0, tz); this.zoomS.set(this.zoom * auto); }
+    const a = this.aimAt; a.to(tx, Math.min(b.p[1], 6) * 0.25, tz, dt); this.focus.to(a.x.x, a.y.x, a.z.x, dt);      // two springs in a row: no jerk when the ball is struck
+    const z = this.zoomS.to(this.zoom * auto, dt, 3), w = this.wd, fx = this.focus.x.x, fz = this.focus.z.x;
     w.p.set(fx * 0.86, 3 + 11.5 * z, fz * 0.55 + 6 + 17.5 * z); w.fov = 40; w.lookAt(fx, 0.6 + this.focus.y.x, fz - 0.8);
     inp.camYaw = WIDE_YAW;
     if (me && this.mode === 'wide') this.cursorAim(me.p[0], me.p[2], w);
