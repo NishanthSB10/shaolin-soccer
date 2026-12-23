@@ -26,11 +26,11 @@ export class CameraRig {
   private fpYaw = 0; private fpPitch = 0;
   private off = new Spring3(7); private offY = 7; private bobPhase = 0; private bobAmp = new Spring(0, 7);
   private roll = new Spring(0, 8); private fov = new Spring(0, 6); private zoomS = new Spring(1, 6);
-  private dip = new Bounce(17, 0.75); private inX = new Bounce(24, 0.9); private inZ = new Bounce(24, 0.9); private bvx = 0; private bvy = 0; private bvz = 0; private lastY = 0; private nod = new Bounce(20, 0.55); private tilt = new Bounce(13, 0.45); private punch = new Bounce(14, 0.6);
+  private dip = new Bounce(17, 0.75); private inX = new Bounce(24, 0.9); private inZ = new Bounce(24, 0.9); private bvx = 0; private bvy = 0; private bvz = 0; private lastY = 0; private pushX = new Spring(0, 22); private pushZ = new Spring(0, 22); private sweep = 0; private nod = new Bounce(20, 0.55); private tilt = new Bounce(13, 0.45); private punch = new Bounce(14, 0.6);
   private drib = new Spring(0, 5.5); private dribHold = 0; private lookIdle = 0;
   private fy = new Spring(0, 11); private fp2 = new Spring(0, 8); private focusK = new Spring(0, 14); private focusOn = false;
   private aimAt = new Spring3(7); private focus = new Spring3(4.6); private wideInit = false;
-  private kind: Cine = 'none'; private cineT = 0; private cineW = 0; private cineGoal = 0; private who = -1; private skipped = false; private side = 1; private orbit = 0; private az = 0;
+  private kind: Cine = 'none'; private cineT = 0; private cineW = 0; private cineGoal = 0; private who = -1; private skipped = false; private side = 1; private wS = new Spring(0); private orbit = 0; private az = 0;
   private lastX = 0; private lastZ = 0; private fresh = true;
   private eye = new THREE.Vector3(); private tmp = new THREE.Vector3(); private ray = new THREE.Vector3(); private e = new THREE.Euler();
 
@@ -59,7 +59,7 @@ export class CameraRig {
       case 'kick': if (e.who === me) { const k = e.kind === 'pass' || e.kind === 'lob' || e.kind === 'throw' ? 0.35 : 0.5 + 0.5 * clamp(e.power, 0, 1); this.nod.hit(-0.75 * k); this.punch.hit(38 * k); } break;
       case 'land': if (e.who === me) { const s = clamp(e.speed, 0, 16); this.nod.hit(-0.05 * s); } break;
       case 'tackle': if (e.hit === me) { const p = f.state.players[me]; const s = Math.sign(Math.sin(wrap(Math.atan2(e.p[0] - p.p[0], e.p[2] - p.p[2]) - p.yaw))) || 1; this.tilt.hit(s * (e.heavy ? 1.1 : 0.6)); } break;
-      case 'powerup': if (e.who === me) { this.side = Math.random() < 0.5 ? -1 : 1; this.start('power', me); } break;
+      case 'powerup': if (e.who === me && this.mode === 'first') { this.side = Math.random() < 0.5 ? -1 : 1; this.start('power', me); } break;
       case 'power': if (e.who === me) { this.punch.hit(70); this.nod.hit(-0.6); } break;
       case 'goal': this.start('goal', e.own ? this.nearestOf(e.team, f) : e.who); this.orbit = 0.7; break;
       case 'phase':
@@ -160,12 +160,14 @@ export class CameraRig {
     const ix = clamp(this.inX.step(dt), -0.3, 0.3), iz = clamp(this.inZ.step(dt), -0.3, 0.3), dip = this.dip.step(dt), nod = this.nod.step(dt), pun = this.punch.step(dt);
     let x = me.p[0] + ix + this.off.x.x - cy * bobX - sy * 0.3 * dr, y = me.p[1] + this.off.y.x + bobY + clamp(dip, -0.55, 0.25) + 0.08 * dr, z = me.p[2] + iz + this.off.z.x + sy * bobX - cy * 0.3 * dr;
 
-    // keep the lens out of other bodies, posts, the net and the ground
+    // keep the lens out of other bodies, posts, the net and the ground (through a spring: running through a crowd must not make the view twitch)
+    let px = 0, pz = 0;
     for (let i = 0; i < s.players.length; i++) {
       if (i === id) continue; const o = s.players[i], dy = y - o.p[1]; if (dy < -0.1 || dy > 2) continue;
-      const dx = x - o.p[0], dz = z - o.p[2], d = Math.hypot(dx, dz); if (d < 0.46 && d > 1e-3) { const k = (0.46 - d) / d; x += dx * k; z += dz * k; }
+      const dx = x - o.p[0], dz = z - o.p[2], d = Math.hypot(dx, dz); if (d < 0.5 && d > 1e-3) { const k = (0.5 - d) / d; px += dx * k; pz += dz * k; }
     }
-    for (let i = 0; i < 4; i++) { const dx = x - (i & 1 ? HALF_L : -HALF_L), dz = z - (i & 2 ? GOAL_HALF_W : -GOAL_HALF_W); const d = Math.hypot(dx, dz); if (d < 0.24 && d > 1e-3 && y < GOAL_H + 0.1) { const k = (0.24 - d) / d; x += dx * k; z += dz * k; } }
+    for (let i = 0; i < 4; i++) { const dx = x - (i & 1 ? HALF_L : -HALF_L), dz = z - (i & 2 ? GOAL_HALF_W : -GOAL_HALF_W); const d = Math.hypot(dx, dz); if (d < 0.26 && d > 1e-3 && y < GOAL_H + 0.1) { const k = (0.26 - d) / d; px += dx * k; pz += dz * k; } }
+    x += this.pushX.to(clamp(px, -0.4, 0.4), dt); z += this.pushZ.to(clamp(pz, -0.4, 0.4), dt);
     const maxX = Math.abs(z) < GOAL_HALF_W - 0.1 && y < GOAL_H ? HALF_L + GOAL_DEPTH - 0.35 : HALF_L + 0.25; x = clamp(x, -maxX, maxX); z = clamp(z, -HALF_W - 0.25, HALF_W + 0.25);
     p.p.set(x, Math.max(y, 0.22), z);
     p.look(yaw, clamp(this.fpPitch - dr * 0.68 + clamp(nod, -0.08, 0.08), -1.5, 1.5), r);
@@ -219,7 +221,7 @@ export class CameraRig {
       case 'power': {                                             // hero arc during the wind-up slow-mo; ends behind you, looking where you aim
         on = me !== null && (me.act === 'powerup' || t < 0.1 || (me.act === 'power' && me.actVar === 0 && !(me.hit & 1024) && !me.grounded)) && t < 2.6;      // leaping powers are worth seeing from outside until the strike
         tin = 0.2; tout = 0.28; if (!me) break;
-        const yaw = this.fpYaw, k = smooth(0, 0.45, me.act === 'powerup' ? me.actT : t), az = yaw + Math.PI + this.side * 2.1 * (1 - k), d = mix(2.5, 2.3, k), h = mix(0.75, 2.05, k);
+        if (this.cineW === 0) this.sweep = 0; this.sweep = Math.max(this.sweep, me.act === 'powerup' ? me.actT : 0); if (me.act !== 'powerup') this.sweep += f.simDt; const yaw = this.fpYaw, k = smooth(0, 0.45, this.sweep), az = yaw + Math.PI + this.side * 2.1 * (1 - k), d = mix(2.5, 2.3, k), h = mix(0.75, 2.05, k);
         c.p.set(me.p[0] + Math.sin(az) * d, me.p[1] + h, me.p[2] + Math.cos(az) * d); c.lookAt(me.p[0], me.p[1] + mix(1.15, 1.6, k), me.p[2]); this.look.look(yaw, this.mode === 'first' ? this.fpPitch * 0.6 : 0); c.turn(this.look.q, smooth(0.35, 1, k)); c.fov = 52; break;
       }
       case 'fall': {                                              // step out of the body: watching yourself tumble is funny, being inside is sickening
@@ -237,11 +239,12 @@ export class CameraRig {
       }
       default: this.cineW = 0; return;
     }
-    if (this.kind === 'goal' || this.kind === 'end') { c.p.x = clamp(c.p.x, -HALF_L - 1.5, HALF_L + 1.5); c.p.z = clamp(c.p.z, -HALF_W - 1.5, HALF_W + 1.5); }
+    if (this.kind !== 'intro') { c.p.x = clamp(c.p.x, -HALF_L - 1.2, HALF_L + 1.2); c.p.z = clamp(c.p.z, -HALF_W - 1.2, HALF_W + 1.2); }
     const was = this.cineW;
-    if (cut) this.cineW = on ? 1 : 0; else this.cineW = on ? Math.min(1, was + dt / tin) : Math.max(0, was - dt / tout);
+    if (cut) { this.cineW = on ? 1 : 0; this.wS.set(this.cineW); }
+    else { if (was === 0) this.wS.set(0); else if (was === 1 && this.wS.x < 0.9) this.wS.set(1); let k = this.wS.to(on ? 1 : 0, dt, 3.6 / (on ? tin : tout)); if (on && k > 0.9995) k = 1; else if (!on && k < 0.0015) k = 0; this.cineW = k; }      // a spring, so that an interrupted move turns around softly
     if (cut && was !== this.cineW) this.cuts++;
-    if (this.cineW > 0) this.out.blend(c, smooth(0, 1, this.cineW));
+    if (this.cineW > 0) this.out.blend(c, cut ? this.cineW : this.wS.x < 0 ? 0 : Math.min(1, this.cineW));
     if (!on && this.cineW <= 0 && !(this.kind === 'goal' && s.phase === 'goal' && !this.skipped) && !(this.kind === 'end' && s.phase === 'end')) { this.kind = 'none'; }
   }
   private look = new Pose(); private ch = new Spring3(6);
