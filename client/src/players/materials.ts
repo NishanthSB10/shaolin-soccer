@@ -5,12 +5,12 @@ export const makeUniforms = (): PlayerUniforms => ({ uChi: { value: new THREE.Ve
 const VPARS = `#include <common>\nattribute vec4 aux; varying vec4 vAux; uniform vec4 uWob; uniform vec4 uWob2;`;
 const FPARS = `#include <common>\nvarying vec4 vAux; uniform vec4 uChi;`;
 const AO = `{ float ao = vAux.r; reflectedLight.indirectDiffuse *= ao; reflectedLight.indirectSpecular *= ao * ao; reflectedLight.directDiffuse *= .55 + .45 * ao; }`;
-const CHI = `totalEmissiveRadiance += uChi.rgb * uChi.a * pow( 1. - saturate( dot( normalize( vNormal ) * ( gl_FrontFacing ? 1. : -1. ), normalize( vViewPosition ) ) ), 2.2 );`;
+const chiRim = (k: string) => `totalEmissiveRadiance += uChi.rgb * uChi.a * ${k} * pow( 1. - saturate( dot( normalize( vNormal ) * ( gl_FrontFacing ? 1. : -1. ), normalize( vViewPosition ) ) ), 2.2 );`;
 /** RG = tangent normal, B = roughness */
 const NRM = (extra = '') => `{ vec3 nr = texture2D( normalMap, vNormalMapUv ).xyz; vec3 mapN = vec3( nr.xy * 2. - 1.0039, 0. ); mapN.xy *= normalScale; ${extra} mapN.z = sqrt( max( 1. - dot( mapN.xy, mapN.xy ), .05 ) ); normal = normalize( tbn * mapN ); }`;
 function patch(m: THREE.MeshStandardMaterial, u: PlayerUniforms, key: string, vs: [string, string][], fs: [string, string][]) {
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, u); let v = s.vertexShader.replace('#include <common>', VPARS).replace('#include <begin_vertex>', '#include <begin_vertex>\nvAux = aux;'), f = s.fragmentShader.replace('#include <common>', FPARS).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + CHI).replace('#include <aomap_fragment>', AO);
+    Object.assign(s.uniforms, u); let v = s.vertexShader.replace('#include <common>', VPARS).replace('#include <begin_vertex>', '#include <begin_vertex>\nvAux = aux;'), f = s.fragmentShader.replace('#include <common>', FPARS).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + chiRim(key === 'hair' ? '( vAux.b > .6 ? .06 : .3 )' : '1.')).replace('#include <aomap_fragment>', AO);
     for (const [a, b] of vs) v = v.replace(a, b); for (const [a, b] of fs) { if (!f.includes(a)) console.warn('#players: shader chunk missing', key, a); f = f.replace(a, b); }
     s.vertexShader = v; s.fragmentShader = f;
   };
@@ -49,7 +49,7 @@ export function kitMaterial(map: THREE.Texture, normalMap: THREE.Texture, u: Pla
 }
 export function hairMaterial(map: THREE.Texture, u: PlayerUniforms) {
   return patch(new THREE.MeshStandardMaterial({ map, roughness: .7, metalness: 0, side: THREE.DoubleSide, alphaTest: .42, envMapIntensity: .3 }), u, 'hair', [], [
-    ['#include <alphatest_fragment>', `{ vec2 w = fwidth( vMapUv * vec2( 1024., 1365. ) ); float l = clamp( max( w.x, w.y ), 1., 8. ); diffuseColor.a = clamp( diffuseColor.a * ( 1. + ( l - 1. ) * .22 ), 0., 1. ); if ( diffuseColor.a < alphaTest ) discard; }`],
+    ['#include <alphatest_fragment>', `{ vec2 w = fwidth( vMapUv * vec2( 1024., 1365. ) ); float l = clamp( max( w.x, w.y ), 1., 8. ); diffuseColor.a = clamp( diffuseColor.a * ( 1. + ( l - 1. ) * .22 ), 0., 1. ); float ign = fract( 52.9829189 * fract( dot( floor( gl_FragCoord.xy ), vec2( .06711056, .00583715 ) ) ) ); if ( diffuseColor.a < mix( .22, .72, ign ) ) discard; }`],
   ]);
 }
 /** far mesh of the whole body that only exists in the shadow maps (so the first-person player keeps the shadow of his head) */

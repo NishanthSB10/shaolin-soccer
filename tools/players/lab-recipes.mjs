@@ -6,7 +6,7 @@ export async function gaits({ page, save, log }) {
 }
 
 export async function faces({ page, log, save }) {
-  log(await page.evaluate(() => { const L = __lab; const W = 480, H = 540; L.begin(3, 2, W, H); for (let i = 0; i < 6; i++) { L.clear(); L.add(i, i % 2); L.step(40); const v = L.views[0], h = v.bone('head', new L.THREE.Vector3()), y = h.y + .02; L.shot(W, H, [.33, y + .03, h.z + .72], [h.x, y - .02, h.z], 27); L.tile(L.chars[i].name, W, H); } return 'ok'; })); await save('faces');
+  log(await page.evaluate(() => { const L = __lab; const W = 480, H = 540; L.begin(3, 2, W, H); for (let i = 0; i < 6; i++) { L.clear(); L.add(i, i % 2); L.step(40); const v = L.views[0], h = v.bone('head', new L.THREE.Vector3()), y = h.y - .035; L.shot(W * 1.5, H * 1.5, [h.x + .30, y + .02, h.z + .95], [h.x, y - .01, h.z + .04], 25); L.tile(L.chars[i].name, W, H); } return 'ok'; })); await save('faces');
 }
 export async function action({ page, log, save }) {
   log(await page.evaluate(() => { const L = __lab; const W = 480, H = 400; L.begin(4, 3, W, H); const go = (ci, team, gk, set, n, eye, at, lab, pre = 40, ball) => { L.clear(); L.add(ci, team, gk, 7 + ci); const p = L.P[0]; Object.assign(p, { v: [0, 0, 5] }, set.pre ?? {}); L.step(pre); delete set.pre; Object.assign(p, set, { actT: 0 }); if (ball) L.state.ball.p = [p.p[0] + ball[0], ball[1], p.p[2] + ball[2]]; L.step(n); const r = L.shot(W * 1.4, H * 1.4, [p.p[0] + eye[0], eye[1], p.p[2] + eye[2]], [p.p[0] + at[0], at[1], p.p[2] + at[2]], 30); L.tile(lab, W, H); L.state.ball.p = [0, .11, 60]; return r; };

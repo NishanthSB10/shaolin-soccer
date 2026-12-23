@@ -55,7 +55,7 @@ export class Motion {
       case 'catch': case 'hold': c = clip('hold'); l.t = a === 'catch' ? 0 : t; l.mask = M_UPPER; l.w = .95; l.blend = .12; l.grip = 1; break;
       case 'throw': c = clip('throw'); l.mask = this.speed > 1.5 ? M_UPPER : M_FULL; l.blend = .09; break;
       case 'powerup': c = clip(WIND[p.char]); l.blend = .14; break;
-      case 'power': c = clip((p.actVar === 1 ? DEF : POW)[p.char]); l.blend = .08; l.ik = p.actVar === 1 ? 0 : .8; break;
+      case 'power': c = clip((p.actVar === 1 ? DEF : POW)[p.char]); l.blend = .13; l.ik = p.actVar === 1 ? 0 : .8; break;
       case 'celebrate': { v = (CEL[p.char] + (p.goals ?? 0)) % 4; if (this.speed > 1.6) { c = clip('cel_run'); l.mask = M_UPPER; l.w = .9; v = 5; } else c = clip(CELN[v]); l.blend = .25; break; }
       case 'dejected': c = clip('dejected'); l.blend = .4; l.t = t + this.seed; if (this.speed > .8) { l.mask = M_UPPER; l.w = .7; v = 1; } break;
     }
@@ -65,8 +65,8 @@ export class Motion {
 
   /** gait blend. Leaves the pose in L and returns the natural step length of the blended cycle */
   private locomotion(p: PlayerState, dt: number, speed: number, rel: number) {
-    const L = this.L, bk = this.back; begin(L); this.idleT += dt; const ready = p.act === 'ready' || p.slot === 0 && p.act === 'move', idle = clip(ready ? 'ready' : 'idle'); let step = 0, sw = 0; const ph = this.phase * .5;
-    const m = this.moveW = lerp(this.moveW, speed > .35 ? 1 : 0, damp(speed > .35 ? 16 : 11, dt)), v = Math.max(speed, .4); if (m < .999) accumulate(L, idle, this.idleT, 1 - m, false);
+    const L = this.L, bk = this.back; begin(L); this.idleT += dt; const ready = p.act === 'ready' || p.slot === 0 && p.act === 'move', rw = this.readyW = this.first ? +ready : lerp(this.readyW, ready ? 1 : 0, damp(7, dt)); let step = 0, sw = 0; const ph = this.phase * .5;
+    const m = this.moveW = lerp(this.moveW, speed > .35 ? 1 : 0, damp(speed > .35 ? 16 : 11, dt)), v = Math.max(speed, .4); if (m < .999) { accumulate(L, clips.idle, this.idleT, (1 - m) * (1 - rw), false); accumulate(L, clips.ready, this.idleT, (1 - m) * rw, false); }
     const add = (c: Clip, w: number) => { if (w > .003) { accumulate(L, c, ph * c.dur, w, false); step += c.step * w; sw += w; } };
     if (m > .001) {
       const f = m * (1 - bk), b = m * bk, a1 = smooth(1.2, 3.4, v), a2 = smooth(3.4, 5.6, v), a3 = smooth(5.8, 8.2, v);
@@ -130,7 +130,7 @@ export class Motion {
     for (let s = 0; s < 2; s++) {
       const F = this.feet[s], h3 = THIGH[s], sk = SHIN[s], ft = FOOT[s]; let x = foot0[s * 3], y = foot0[s * 3 + 1], z = foot0[s * 3 + 2], yaw = 0;
       if (F.w > .001) { const dx = F.x - this.px, dz = F.z - this.pz, lx = dx * cb - dz * sb, lz = dx * sb + dz * cb; let ly = y; if (F.step >= 0) ly = Math.max(y, rig.ankle + this.lift + Math.sin(F.step * PI) * .075); x = lerp(x, lx, F.w); z = lerp(z, lz, F.w); y = lerp(y, ly, F.w); yaw = wrap(F.yaw - this.body - this.twistOf(s)) * F.w; }
-      let bx = 0, by = 0, bz = 0; if (l.ik && l.clip && l.clip.hit >= 0 && (s === 1) !== l.mirror) { const t = l.t - l.clip.hit, w = l.ik * smooth(-.07, -.005, t) * (1 - smooth(.015, .09, t)); if (w > 0) { const b = f.state.ball.p, dx = b[0] - this.px, dz = b[2] - this.pz, ux = dx * cb - dz * sb, uz = dx * sb + dz * cb, uy = b[1] - this.py; bx = ux - x; by = uy - .02 - y; bz = uz - .16 - z; const d = hyp(bx, by, bz), m = d > .9 ? 0 : Math.min(1, .42 / Math.max(d, .01)) * w; bx *= m; by *= m; bz *= m; } }
+      let bx = 0, by = 0, bz = 0; if (l.ik && l.clip && l.clip.hit >= 0 && (s === 1) !== l.mirror) { const t = l.t - l.clip.hit, w = l.ik * smooth(-.07, -.005, t) * (1 - smooth(.015, .09, t)); if (w > 0) { const b = f.state.ball.p, dx = b[0] - this.px, dz = b[2] - this.pz, ux = dx * cb - dz * sb, uz = dx * sb + dz * cb, uy = b[1] - this.py; bx = ux - x; by = uy - .02 - y; bz = uz - .16 - z; const d = hyp(bx, by, bz), m = d > 1.2 ? 0 : Math.min(1, .62 / Math.max(d, .01)) * w; bx *= m; by *= m; bz *= m; } }
       x += bx; y += by; z += bz;
       if (me && l.ik && l.clip && l.clip.hit >= 0 && (s === 1) !== l.mirror) { const t = l.t - l.clip.hit, w = smooth(.0, .09, t) * (1 - smooth(.15, .36, t)); y += .40 * w; z += .14 * w; }     // his own follow-through rises into the picture
       if (ground && !full) { const low = rig.ankle + this.lift; if (y < low) y = low; }
@@ -146,7 +146,7 @@ export class Motion {
     this.chi = lerp(this.chi, p.act === 'powerup' ? clamp(p.actT * 1.8, 0, 1) : p.act === 'power' ? 1 : 0, damp(p.act === 'power' || p.act === 'powerup' ? 14 : 3, sd));
     skin(rig, G, X, this.M); this.first = false;
   }
-  private fpArm = 0; private lastFull = false; private lastAct: Act = 'move'; private diveF = false; private bodyOff = 0;
+  private fpArm = 0; private readyW = 0; private lastFull = false; private lastAct: Act = 'move'; private diveF = false; private bodyOff = 0;
   private twistOf(_s: number) { return 0; }
 
   /** Planted feet: world-space locks during action contacts, small steps when standing players turn or drift */

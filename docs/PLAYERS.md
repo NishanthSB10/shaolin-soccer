@@ -12,3 +12,42 @@ Runtime `client/src/players/` · assets `client/public/assets/players/` (credits
 - **Do not clone the meshes yourself**: the skeleton (`FlatSkeleton`) has no `Bone` objects and `skeleton.bones` is empty; matrices live in `skeleton.boneMatrices` / `boneTexture` (56 bones, 16x16 float texture, model space),
   meshes use `bindMode = 'detached'` with an identity bind matrix, a fixed `boundingSphere`, and choose their draw range (LOD, head, gloves) in `onBeforeRender`.
 - Vertex attributes: `position` (float), `normal` (int8 norm), `uv`, `aux` (r ambient occlusion, g cloth freedom, b part id / eye flag), `skinIndex`, `skinWeight`. There are no tangents.
+
+## Runtime files
+| File | Role |
+|---|---|
+| `index.ts` | `Players`: `load`, `create`, `showcase` |
+| `assets.ts` | loads and caches `clips.bin`, `c0..5.bin`, webp textures (module level, shared by all matches) |
+| `view.ts` | meshes, LOD, first person, shadow-only mesh, `shell` / `freeze` |
+| `materials.ts` | skin (wrapped red scattering, wet eyes), kit (fold normals, fuzz, wind, name/number decals), hair (dithered cut-out) as patches of `MeshStandardMaterial` |
+| `motion.ts` | the controller: PlayerState -> 56 matrices |
+| `pose.ts` | clip sampling, masks, inertialised transitions, fingers |
+| `rig.ts` | skeleton, FK, two-bone IK, twist bones, skinning matrices |
+| `lab.html`, `lab.ts` | dev-only studio, not in the build |
+
+### What the controller does each frame
+1. Gait phase from distance / `strideLen`, pulled to `p.gait`; walk, jog, run, sprint, two backward cycles blended by speed. Hips turn into the direction of travel (up to 60 degrees), the torso turns back.
+2. `pick()` maps `act`, `actVar`, `actT`, `charge`, `aimP` to a clip, a body mask and a mirror flag. Clips are authored in sim seconds of `ACT` / `POWER`, so contact happens on the sim's contact frame.
+3. A change of clip starts a quintic inertialised transition (0.07-0.25 s) instead of a cross-fade.
+4. Lean from acceleration, landing spring, breathing, look (own look direction; other players mostly watch the ball), blinking, jaw, hair springs.
+5. FK, then leg IK: stride length scaled so planted feet travel at ground speed, world-space foot locks, small steps when a standing player turns, boot pulled to the ball at contact. Arm IK holds or reaches for the ball.
+6. First person: the body is slid under a filtered eye point, so the camera never gets the raw head motion and nothing pokes through it; hands are raised into view; the kicking leg swings higher.
+
+Changing sim timings: edit the times in `tools/players/clips.py` (`hit=` is the contact) and rebuild the clips.
+
+### Rules
+- Add bones only at the end of `NAMES` in `tools/players/skel.py` and in `rig.ts` together. Frames are axis aligned in the canonical pose (arms hanging down): rx < 0 lifts a thigh or arm forward, rx > 0 bends a knee, left limbs abduct with rz > 0.
+- `bone('head')` is the middle of the head, `eye()` the filtered eye point.
+
+## Pipeline (`tools/players/`, reproducible)
+Sources in `$DS_SRC` (default `/home/claude/ss-src`): `mh/` = MakeHuman repo, `chars/npm/ara` = unpacked `ara3d-data` npm package, `chars/bvh/*.bvh` = CMU files, `chars/node` = `npm i meshoptimizer`. Python needs numpy, scipy, opencv, pillow, bpy; a C compiler for the preview renderer.
+```
+python3 garments.py     # Blender cloth simulation of jersey and shorts (10-40 min, once) -> work/cloth.npz
+python3 kit.py          # full kit, atlas UVs, fold normals -> work/kit.npz
+python3 paint.py        # kit textures; colours from TEAMS in shared/src/chars.ts
+python3 build.py [ids]  # characters: morphs (cast.py), kit fitting, weights, hair, beards, AO, skin atlas
+node pack.mjs [ids]     # LODs, quantisation, meshopt -> c<id>.bin
+python3 clips.py        # mocap clean-up + authored moves -> clips.bin   (--sheet out.jpg name...)
+```
+Checks without a browser: `sheet.py out.jpg gaits strikes floor jumps keep powers party fp` (real controller, software renderer), `bench.ts` (cost), `feet.ts` (foot sliding, boot-to-ball distance in a bot match).
+In the browser: `LAB=lineup,faces,action,back,gaits node tools/shot.mjs --port N --out /tmp/x tools/players/lab.mjs`.
