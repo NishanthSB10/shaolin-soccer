@@ -34,8 +34,8 @@ export class MatchScene {
     this.views = players.create(s.setup, E.scene, E.quality); this.fpOn = this.views.map(() => false); step(0.15, 'Lacing boots'); await breathe(); if (this.dead) return;
     this.fx = createVfx(E); await this.fx.ready; if (this.dead) return; step(0.35, 'Gathering chi'); await breathe();
     this.start(); this.advance(1 / 60, true); this.draw(1 / 60);                                     // a complete first frame, so that warm-up sees the final scene
-    const w = E as IEngine & { warmup?(cam?: unknown): Promise<void> | void };
-    if (w.warmup) await w.warmup(E.camera); else await E.renderer.compileAsync(E.scene, E.camera);
+    const w = E as IEngine & { warmup?(onProgress?: (k: number) => void): Promise<void>; snapLook?(): void }; w.snapLook?.();
+    if (w.warmup) await w.warmup(k => step(0.35 + 0.25 * k, 'Warming up the crowd')); else await E.renderer.compileAsync(E.scene, E.camera);
     if (this.dead) return; step(0.6, 'Warming up the crowd'); await breathe();
     await this.fx.warmup?.(E.camera); if (this.dead) return; step(0.85, 'Checking the net'); await breathe();
     // real draws from the angles the match will use: uploads every texture and compiles whatever the passes above missed

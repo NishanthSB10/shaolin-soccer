@@ -32,7 +32,8 @@ export class App implements IApp {
     addEventListener('pointerdown', gesture, true); addEventListener('keydown', gesture, true);
     addEventListener('keydown', e => { if (e.code === 'F3' && !this.input.active) { e.preventDefault(); this.perf.toggle(); } });
     document.addEventListener('visibilitychange', () => { this.pacer.reset(); if (document.hidden && this.scene && !this.scene.session.online) this.pause(); });
-    canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.pause(); notice('The graphics driver restarted', 'The browser lost its connection to the graphics card. Reload to carry on; your settings are kept.', ['Reload', () => location.reload()]); });
+    let lost = 0; canvas.addEventListener('webglcontextlost', () => { this.pause(); lost = window.setTimeout(() => notice('The graphics driver restarted', 'The browser lost its connection to the graphics card. Reload to carry on; your settings are kept.', ['Reload', () => location.reload()]), 2500); });
+    canvas.addEventListener('webglcontextrestored', () => { clearTimeout(lost); document.querySelector('.g-full')?.remove(); });      // the engine rebuilds itself
     if (!navigator.webdriver || query.has('notice')) { const soft = gpuProblem(this.engine.renderer.getContext()); if (soft) toast('Your browser is drawing without the graphics card, so the game will be slow. Turn on "Use graphics acceleration" in the browser settings, then restart it.'); }
     this.net.onMatch?.(m => { void this.enter(m, null, m.setup.stadium); }); this.net.onMatchEnd?.(() => this.backToLobby()); this.net.onChat?.((id, who) => this.hud.chat?.(who, id));
     this.menu.show('home'); this.stadiumWant = (query.get('stadium') as StadiumId) || 'dragon';

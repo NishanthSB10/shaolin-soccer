@@ -22,7 +22,7 @@ input -> `session.advance` (0..n ticks) -> events, once each: players, vfx, stad
 `frame`, `frame.state` and `HudInfo` are reused objects: never keep them. `frame.state.players[me].yaw/pitch` is this frame's mouse look, not the last tick's.
 
 ## Loading order
-stadium.ready + players.load -> players.create -> createVfx, `fx.ready` -> one full update -> `engine.warmup?.(camera)` (else `compileAsync`) -> `fx.warmup?.(camera)` -> three real draws -> kick-off.
+stadium.ready + players.load -> players.create -> createVfx, `fx.ready` -> one full update -> `engine.warmup(onProgress)` (else `compileAsync`) -> `fx.warmup?.(camera)` -> three real draws -> kick-off.
 The stadium is kept between matches in the same stadium; players and vfx are created and disposed per match (their GPU resources should be cached at module level or freed completely in `dispose()`).
 
 ## Settings and HUD
