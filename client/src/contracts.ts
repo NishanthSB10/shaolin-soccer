@@ -65,8 +65,15 @@ export interface IAudio {
 }
 
 /** ui/ (UI) — DOM overlays. */
-export interface IHud { show(on: boolean): void; update(f: Frame, h: HudInfo): void; onEvent(e: SimEvent, f: Frame): void; dispose(): void }
-export interface HudInfo { camMode: CamMode; chargeCurl: number; passTarget: number; names: string[]; ping: number; online: boolean; camera: THREE.PerspectiveCamera; spectating: boolean }
+export interface IHud { show(on: boolean): void; update(f: Frame, h: HudInfo): void; onEvent(e: SimEvent, f: Frame): void; dispose(): void;
+  chat?(who: number, id: number): void; drawsPrompts?: boolean; drawsCursor?: boolean /* wide-camera cursor at info.aim */ }
+export interface HudInfo { camMode: CamMode; chargeCurl: number; passTarget: number; names: string[]; ping: number; online: boolean; camera: THREE.PerspectiveCamera; spectating: boolean;
+  /** Where the crosshair belongs, NDC (-1..1, y up). First person: usually 0,0 but moves up while the dribble view looks down. Wide: the mouse cursor. */
+  aim?: [number, number];
+  scoreboard?: boolean;                                 // scoreboard key is held
+  cinematic?: boolean;                                  // a cinematic camera is running: hide crosshair / meters
+  prompt?: HudPrompt | null }                           // training mode instruction (GAME also draws a fallback panel unless hud.drawsPrompts)
+export interface HudPrompt { title: string; text: string; step: number; steps: number; done: boolean }
 
 /** The menu asks the app to do things through this. game/App.ts (GAME) implements it. */
 export interface IApp {
@@ -118,5 +125,8 @@ export interface SessionStats {
 export interface Settings {
   name: string; quality: Quality | 'auto'; cam: CamMode; fov: number; sens: number; invertY: boolean; toggleSprint: boolean;
   headBob: number; shake: number; showFps: boolean; vol: { master: number; sfx: number; crowd: number; music: number };
-  keys: Record<string, string>;                         // action -> KeyboardEvent.code or 'Mouse0'..; see game/Input.ts
+  keys: Record<string, string>;                         // action -> KeyboardEvent.code or 'Mouse0'..; see game/bindings.ts (ACTIONS, DEFAULT_KEYS, keyLabel)
+  cinematics?: boolean;                                 // short third-person moments on power, goals, knockdowns (default true)
+  dribbleView?: number;                                 // 0..1 how much the view dips towards the ball at your feet (default 0.6)
+  padSens?: number; padInvertY?: boolean;               // gamepad look (default 1, false)
 }
