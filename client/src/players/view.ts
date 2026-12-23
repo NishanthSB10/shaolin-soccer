@@ -26,7 +26,7 @@ export class PlayerView implements IPlayerView {
     const sh = this.mesh(c.shadow, shMat ??= shadowMaterial()); sh.castShadow = true; sh.receiveShadow = false; const all = c.shadow.index!.count; sh.onBeforeRender = () => c.shadow.setDrawRange(0, 0); sh.onBeforeShadow = () => c.shadow.setDrawRange(0, all); this.root.add(sh); this.meshes.push(sh);
     this.root.name = 'player' + id;
   }
-  private mesh(g: THREE.BufferGeometry, m: THREE.Material) { const o = new THREE.SkinnedMesh(g, m); o.bindMode = 'detached'; o.bind(this.sk, I4); o.boundingSphere = SPH; o.boundingBox = null as never; o.matrixAutoUpdate = false; return o; }
+  private mesh(g: THREE.BufferGeometry, m: THREE.Material, sk = this.sk) { const o = new THREE.SkinnedMesh(g, m); o.bindMode = 'detached'; o.bind(sk, I4); o.boundingSphere = SPH; o.boundingBox = null as never; o.matrixAutoUpdate = false; return o; }
   private add(p: Part, m: THREE.Material, kind: 0 | 1 | 2) {
     const o = this.mesh(p.geo, m); o.receiveShadow = true; o.castShadow = false;
     o.onBeforeRender = (_r, _s, cam) => {
@@ -45,5 +45,16 @@ export class PlayerView implements IPlayerView {
   private out(o: THREE.Vector3, x: number, y: number, z: number) { const m = this.motion, s = Math.sin(m.body), c = Math.cos(m.body); return o.set(m.px + x * c + z * s, m.py + y, m.pz - x * s + z * c); }
   eye(o: THREE.Vector3) { const e = this.motion.eye; return this.out(o, e[0], e[1], e[2]); }
   bone(n: keyof typeof BONE, o: THREE.Vector3) { const i = BONE[n] * 3, X = this.motion.X; return this.out(o, X[i], X[i + 1] + (n === 'head' ? .1 : 0), X[i + 2]); }
+  /** Extra skinned copy of the body (skin + kit, 2 draws, ~7k triangles) that follows this player: auras, iron stance, outlines. It is added to `root`; toggle `.visible`.
+   *  Built-in materials work as they are; a ShaderMaterial needs three's skinning chunks. Inflate along `normal` before skinning. */
+  shell(material: THREE.Material) { const g = this.copy(material, this.sk); this.root.add(g); return g; }
+  /** Snapshot of the current pose in world space (after-images, statues). Add it to the scene yourself. Pass an earlier result of the same player as `reuse` to refresh it without allocating. */
+  freeze(material: THREE.Material, reuse?: THREE.Object3D) {
+    const g = reuse ?? this.copy(material, new FlatSkeleton()), sk = (g.children[0] as THREE.SkinnedMesh).skeleton as FlatSkeleton; sk.boneMatrices!.set(this.sk.boneMatrices as Float32Array); g.position.copy(this.root.position); g.quaternion.copy(this.root.quaternion); g.updateMatrixWorld(true);
+    if (!reuse) g.userData.dispose = () => { g.removeFromParent(); sk.boneTexture?.dispose(); }; return g;
+  }
+  private copy(material: THREE.Material, sk: FlatSkeleton) {
+    const g = new THREE.Group(); for (const p of [this.char.skin, this.char.kit]) { const o = this.mesh(p.geo, material, sk), kit = p === this.char.kit, q = p.groups[1], a = kit && this.gk ? 1 : 0, b = kit !== this.gk ? 1 : 2; o.onBeforeRender = () => { const s = !kit && this.fp && sk === this.sk ? 1 : a; p.geo.setDrawRange(q[s][0], q[b][0] + q[b][1] - q[s][0]); }; g.add(o); } return g;
+  }
   dispose() { this.root.removeFromParent(); for (const m of this.meshes.slice(0, 3)) (m.material as THREE.Material).dispose(); this.num.dispose(); this.sk.boneTexture?.dispose(); void NB; }
 }

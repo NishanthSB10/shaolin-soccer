@@ -40,6 +40,8 @@ export interface IPlayerView {
   setFirstPerson(on: boolean): void;                    // hides head/neck; body, arms and legs stay visible when looking down
   eye(out: THREE.Vector3): THREE.Vector3;               // animated, smoothed eye position in world space
   bone(name: 'head' | 'chest' | 'hips' | 'handL' | 'handR' | 'footL' | 'footR', out: THREE.Vector3): THREE.Vector3;
+  /** extra skinned copy of the body following the player (aura, statue skin); already added to root, toggle .visible. See docs/PLAYERS.md */ shell?(material: THREE.Material): THREE.Object3D;
+  /** world-space snapshot of the current pose (after-images); add it to the scene yourself; reuse = refresh an earlier one without allocating; .userData.dispose() */ freeze?(material: THREE.Material, reuse?: THREE.Object3D): THREE.Object3D;
   dispose(): void;
 }
 export interface IPlayers {

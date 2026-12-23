@@ -145,7 +145,10 @@ def build(ci):
     kpart = part; colk = np.stack([aok[inv] * 255, fr[inv] * 255, kpart * 30, side * 100], 1); cols = np.stack([aos * 255, np.zeros(len(SV)), eye * 255, np.zeros(len(SV))], 1); colh = np.stack([np.full(len(HV), 255), np.zeros(len(HV)), hk * 60, np.zeros(len(HV))], 1)
     def grp(t, lab, order): l = lab[t].max(1) if lab.dtype != bool else lab[t].all(1).astype(int); return [t[l == g] for g in order]
     hdw = SW[:, ix('head', 'jaw', 'eyeL', 'eyeR', 'lidL', 'lidR')].sum(1) + SW[:, B['neck']] * .5; ghead = (hdw[ST] > .32).all(1); hw_ = SW[:, ix('handL', 'handR') + fing].sum(1); ghand = (hw_[ST] > .5).all(1) & ~ghead
-    Sg = [ST[ghead], ST[~ghead & ~ghand], ST[ghand]]; kp = part[kt[:, 0]]; Kg = [kt[kp == 6], kt[np.isin(kp, (0, 1, 2, 3, 4))], kt[kp == 5]]
+    # first person hides the head: close the neck with a dark lid
+    ne = lambda t: set(map(tuple, np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]))); body_, head_ = ST[~ghead & ~ghand], ST[ghead]; eb, eh = ne(body_), ne(head_); br = [(a, b) for a, b in eb if (b, a) in eh]; bv = np.unique(np.array(br)); cen = SV[bv].mean(0) - [0, .012, 0]; lid = np.array([[b, a, len(SV)] for a, b in br])
+    SV = np.concatenate([SV, cen[None]]); SN = np.concatenate([SN, [[0, 1., 0]]]); SU = np.concatenate([SU, SU[bv].mean(0)[None]]); SW = np.concatenate([SW, SW[bv].mean(0)[None]]); cols = np.concatenate([cols, [[40, 0, 0, 0]]]); print('  neck lid', len(lid))
+    Sg = [ST[ghead], np.concatenate([ST[~ghead & ~ghand], lid]), ST[ghand]]; kp = part[kt[:, 0]]; Kg = [kt[kp == 6], kt[np.isin(kp, (0, 1, 2, 3, 4))], kt[kp == 5]]
     meshes = dict(skin=(SV, SN, SU, SW, cols, Sg), kit=(K[inv], Kn[inv], kuv, KW[inv], colk, Kg), hair=(HV, HN, HU, HW, colh, [HT]))
     head = dict(id=ci, name=c['name'], height=c['height'], J=np.round(rig.J, 5).tolist(), C=np.round(rig.C, 6).tolist(), off=np.round(rig.off, 5).tolist(), leg=rig.leg, sole=float(rig.sole), low=float(low), mesh={}); blob = bytearray()
     def put(a): o = len(blob); blob.extend(a.tobytes()); blob.extend(b'\0' * (-len(blob) % 4)); return [o, a.size]

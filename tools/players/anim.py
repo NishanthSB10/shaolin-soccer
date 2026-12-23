@@ -149,7 +149,7 @@ def seq(keys, fps=FPS, drag=.0, loop=False, **meta):
         X = np.array(X, float); X[:, 3] = np.degrees(np.unwrap(np.radians(X[:, 3]))); X = interp(t, X); ga = qmul(qax((0, 1, 0), np.radians(X[:, 3])), qax((1, 0, 0), -np.radians(X[:, 4])))
         # X = sole centre under the ankle; pitch lifts the heel or toe around the ball / heel
         an = X[:, :3] + qrot(ga, np.array([0, ha, 0])); piv = np.where(X[:, 4:5] < 0, 1., 0.) * qrot(qax((0, 1, 0), np.radians(X[:, 3])), np.array([0, 0, 1.])) * r.off[B['toe' + sd]][2]; an = an + piv - qrot(ga, np.array([0, 0, 1.])) * np.where(X[:, 4:5] < 0, r.off[B['toe' + sd]][2], 0)
-        w = np.clip(w, 0, 1); gg = slerp(G[:, B['foot' + sd]], ga, w); c.q, G, P = solve_leg(r, c.q, G, P, sd, P[:, B['foot' + sd]] * (1 - w[:, None]) + an * w[:, None], gg)
+        w = np.clip(w, 0, 1); gg = slerp(G[:, B['foot' + sd]], ga, w); ip = nrm(qrot(qax((0, 1, 0), np.radians(X[:, 3] * .85)), np.array([0, 0, 1.])) + [0, -.12, 0]); fp_ = nrm(qrot(G[:, B['thigh' + sd]], np.array([0, 0, 1.])) * .35 + nrm(P[:, B['shin' + sd]] - P[:, B['thigh' + sd]])); c.q, G, P = solve_leg(r, c.q, G, P, sd, P[:, B['foot' + sd]] * (1 - w[:, None]) + an * w[:, None], gg, pole=nrm(fp_ * (1 - w[:, None]) + ip * w[:, None]))
     c.q = unroll(c.q); return c
 def first(c, i=0): return c.q[i].copy(), c.root[i].copy(), [None, None]
 def add(c, rot, w=None):
