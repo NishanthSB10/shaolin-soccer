@@ -138,23 +138,34 @@ function extras(s: MatchState): Record<string, unknown> | null {
 }
 export const unknownFields = (s: MatchState): string[] => Object.keys(extras(s) ?? {});
 
+// countdown timers: 1/8000 s steps, up to 8 s
+const wT = (v: number) => { w16(v >= 8.19 ? 65520 : v <= 0 ? 0 : Math.max(1, Math.round(v * 8000))); };
+const rT = () => r16() / 8000;
+const COYOTE = 0.1; // resting value while grounded
+
 function wPlayer(p: PlayerState): void {
-  // presence bits for the mostly-zero fields
+  // two bytes of presence bits for the mostly-idle fields
   const m = (p.grounded ? 1 : 0) | (p.bot ? 2 : 0) | (p.stun > 0 ? 4 : 0) | (p.immune > 0 ? 8 : 0) | (p.cd > 0 ? 16 : 0) | (p.wall > 0 ? 32 : 0) | (p.charge > 0 ? 64 : 0) | (p.goals || p.assists || p.saves ? 128 : 0);
-  w8(m); wV(p.p, POS); wV(p.v, VEL); wAng(p.yaw); wi16(p.pitch * PITCH_S); wAng(p.body);
+  const n = (p.arm ? 1 : 0) | (p.buf > 0 ? 2 : 0) | (p.bufK || p.bufC || p.curl ? 4 : 0) | (p.jumpB > 0 ? 8 : 0) | (p.coyote !== (p.grounded ? COYOTE : 0) ? 16 : 0) | (p.air || p.hit ? 32 : 0) | (p.call > 0 ? 64 : 0) | (p.skillCd > 0 ? 128 : 0);
+  w8(m); w8(n); wV(p.p, POS); wV(p.v, VEL); wAng(p.yaw); wi16(p.pitch * PITCH_S); wAng(p.body);
   w8(ACT_IDS[p.act]); wf(p.actT); wAng(p.actDir); dv.setInt8(o++, Math.max(-127, Math.min(127, Math.round(p.actVar * 32))));
-  wu16(p.stamina, 65535); wu16(p.chi, 600); w8(p.prevBtn);
-  if (m & 4) wf(p.stun); if (m & 8) wf(p.immune); if (m & 16) wf(p.cd); if (m & 32) wf(p.wall); if (m & 64) wu16(p.charge, 65535);
+  wu16(p.stamina, 65535); wu16(p.chi, 600); w8(p.prevBtn); wu16(p.gait, 30000); wi16(p.aimP * PITCH_S);
+  if (m & 4) wT(p.stun); if (m & 8) wT(p.immune); if (m & 16) wT(p.cd); if (m & 32) wT(p.wall); if (m & 64) wu16(p.charge, 65535);
   if (m & 128) { w8(p.goals); w8(p.assists); w8(p.saves); }
+  if (n & 2) wT(p.buf); if (n & 4) { w8(p.bufK); wu16(p.bufC, 65535); dv.setInt8(o++, Math.round(clamp1(p.curl) * 100)); } if (n & 8) wT(p.jumpB); if (n & 16) wT(p.coyote);
+  if (n & 32) { w8(p.air); w16(p.hit); } if (n & 64) wT(p.call); if (n & 128) wT(p.skillCd);
 }
 function rPlayer(p: PlayerState): void {
-  const m = r8();
+  const m = r8(), n = r8();
   p.grounded = (m & 1) !== 0; p.bot = (m & 2) !== 0;
   rV(p.p, POS); rV(p.v, VEL); p.yaw = rAng(); p.pitch = ri16() / PITCH_S; p.body = rAng();
   p.act = ACTS[r8()]; p.actT = rf(); p.actDir = rAng(); p.actVar = ri8() / 32;
-  p.stamina = r16() / 65535; p.chi = r16() / 600; p.prevBtn = r8();
-  p.stun = m & 4 ? rf() : 0; p.immune = m & 8 ? rf() : 0; p.cd = m & 16 ? rf() : 0; p.wall = m & 32 ? rf() : 0; p.charge = m & 64 ? r16() / 65535 : 0;
+  p.stamina = r16() / 65535; p.chi = r16() / 600; p.prevBtn = r8(); p.gait = r16() / 30000; p.aimP = ri16() / PITCH_S;
+  p.stun = m & 4 ? rT() : 0; p.immune = m & 8 ? rT() : 0; p.cd = m & 16 ? rT() : 0; p.wall = m & 32 ? rT() : 0; p.charge = m & 64 ? r16() / 65535 : 0;
   if (m & 128) { p.goals = r8(); p.assists = r8(); p.saves = r8(); } else p.goals = p.assists = p.saves = 0;
+  p.arm = n & 1; p.buf = n & 2 ? rT() : 0; if (n & 4) { p.bufK = r8(); p.bufC = r16() / 65535; p.curl = ri8() / 100; } else p.bufK = p.bufC = p.curl = 0;
+  p.jumpB = n & 8 ? rT() : 0; p.coyote = n & 16 ? rT() : p.grounded ? COYOTE : 0; if (n & 32) { p.air = r8(); p.hit = r16(); } else p.air = p.hit = 0;
+  p.call = n & 64 ? rT() : 0; p.skillCd = n & 128 ? rT() : 0;
 }
 
 const HEAD = 6; // tag, ack (u32), margin (i8): patched per client
@@ -162,9 +173,10 @@ const HEAD = 6; // tag, ack (u32), margin (i8): patched per client
 export function encodeSnapshot(s: MatchState, held: (PlayerInput | undefined)[], ev: SimEvent[]): Uint8Array {
   o = 0; w8(TAG_SNAP); w32(0); w8(0);
   w32(s.tick); w32(s.seed); w8(PHASE_IDS[s.phase]); wf(s.phaseT); wf(s.clock); w16(s.duration); w8(s.score[0]); w8(s.score[1]);
-  w8(s.kickoffTeam); w8(s.scorer + 1); wf(s.slow);
+  w8(s.kickoffTeam); w8(s.scorer + 1); wf(s.slow); wf(s.slowTo); wf(s.slowT); w32(s.rng);
   const b = s.ball;
-  wV(b.p, POS); wV(b.v, VEL); wV(b.w, SPIN); w8(b.owner + 1); w8(b.lastTouch + 1); w8(b.prevTouch + 1); w8(b.powerBy + 1); w8(POWER_IDS[b.power]); wf(b.powerT); wu8(b.heat, 255);
+  wV(b.p, POS); wV(b.v, VEL); wV(b.w, SPIN); w8(b.owner + 1); w8(b.lastTouch + 1); w8(b.prevTouch + 1); w8(b.powerBy + 1); w8(POWER_IDS[b.power]); wT(b.powerT); wu8(b.heat, 255);
+  w8(b.passTo + 1); w8(b.shotBy + 1); wT(b.shotT); const g = b.powV || b.hits || b.aim[0] || b.aim[1] || b.aim[2]; w8(g ? 1 : 0); if (g) { wV(b.aim, POS); wf(b.powV); w16(b.hits); }
   for (let i = 0; i < NUM_PLAYERS; i++) {
     const p = s.players[i], h = held[i];
     wPlayer(p);
@@ -196,9 +208,10 @@ export function decodeSnapshot(b: Uint8Array, out: Snapshot): boolean {
   open(b); r = 1; out.ack = r32(); out.margin = ri8();
   const s = out.s;
   s.tick = r32(); s.seed = r32(); s.phase = PHASES[r8()]; s.phaseT = rf(); s.clock = rf(); s.duration = r16(); s.score[0] = r8(); s.score[1] = r8();
-  s.kickoffTeam = r8() as Team; s.scorer = r8() - 1; s.slow = rf();
+  s.kickoffTeam = r8() as Team; s.scorer = r8() - 1; s.slow = rf(); s.slowTo = rf(); s.slowT = rf(); s.rng = r32() | 0;
   const l = s.ball;
-  rV(l.p, POS); rV(l.v, VEL); rV(l.w, SPIN); l.owner = r8() - 1; l.lastTouch = r8() - 1; l.prevTouch = r8() - 1; l.powerBy = r8() - 1; l.power = POWERS[r8()]; l.powerT = rf(); l.heat = r8() / 255;
+  rV(l.p, POS); rV(l.v, VEL); rV(l.w, SPIN); l.owner = r8() - 1; l.lastTouch = r8() - 1; l.prevTouch = r8() - 1; l.powerBy = r8() - 1; l.power = POWERS[r8()]; l.powerT = rT(); l.heat = r8() / 255;
+  l.passTo = r8() - 1; l.shotBy = r8() - 1; l.shotT = rT(); if (r8()) { rV(l.aim, POS); l.powV = rf(); l.hits = r16(); } else { l.aim[0] = l.aim[1] = l.aim[2] = l.powV = l.hits = 0; }
   for (let i = 0; i < NUM_PLAYERS; i++) {
     const p = s.players[i], h = out.held[i]; rPlayer(p);
     const f = r8(); h.seq = s.tick;
