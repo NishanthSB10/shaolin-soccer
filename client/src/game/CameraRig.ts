@@ -158,7 +158,7 @@ export class CameraRig {
     const r = this.roll.to(roll, dt) + this.tilt.step(dt) * 0.9 - bobX * 0.35;
 
     const ix = clamp(this.inX.step(dt), -0.3, 0.3), iz = clamp(this.inZ.step(dt), -0.3, 0.3), dip = this.dip.step(dt), nod = this.nod.step(dt), pun = this.punch.step(dt);
-    let x = me.p[0] + ix + this.off.x.x - cy * bobX - sy * 0.16 * dr, y = me.p[1] + this.off.y.x + bobY + clamp(dip, -0.55, 0.25) + 0.05 * dr, z = me.p[2] + iz + this.off.z.x + sy * bobX - cy * 0.16 * dr;
+    let x = me.p[0] + ix + this.off.x.x - cy * bobX - sy * 0.3 * dr, y = me.p[1] + this.off.y.x + bobY + clamp(dip, -0.55, 0.25) + 0.08 * dr, z = me.p[2] + iz + this.off.z.x + sy * bobX - cy * 0.3 * dr;
 
     // keep the lens out of other bodies, posts, the net and the ground
     for (let i = 0; i < s.players.length; i++) {
@@ -168,7 +168,7 @@ export class CameraRig {
     for (let i = 0; i < 4; i++) { const dx = x - (i & 1 ? HALF_L : -HALF_L), dz = z - (i & 2 ? GOAL_HALF_W : -GOAL_HALF_W); const d = Math.hypot(dx, dz); if (d < 0.24 && d > 1e-3 && y < GOAL_H + 0.1) { const k = (0.24 - d) / d; x += dx * k; z += dz * k; } }
     const maxX = Math.abs(z) < GOAL_HALF_W - 0.1 && y < GOAL_H ? HALF_L + GOAL_DEPTH - 0.35 : HALF_L + 0.25; x = clamp(x, -maxX, maxX); z = clamp(z, -HALF_W - 0.25, HALF_W + 0.25);
     p.p.set(x, Math.max(y, 0.22), z);
-    p.look(yaw, clamp(this.fpPitch - dr * 0.62 + clamp(nod, -0.08, 0.08), -1.5, 1.5), r);
+    p.look(yaw, clamp(this.fpPitch - dr * 0.68 + clamp(nod, -0.08, 0.08), -1.5, 1.5), r);
 
     const fast = smooth(5.8, 10.5, sp); this.engine.fx.speed(this.mode === 'first' ? smooth(7, 11, sp) : 0);
     p.fov = clamp(base + this.fov.to(fast * 6 - me.charge * 5 + dr * 3, dt) + clamp(pun, -3, 6), 25, 110);
@@ -179,7 +179,7 @@ export class CameraRig {
     const s = f.state, b = s.ball, me = hasMe ? s.players[f.me] : null, inp = this.input;
     const bx = b.p[0] + clamp(b.v[0] * 0.28, -5, 5), bz = b.p[2] + clamp(b.v[2] * 0.2, -3, 3), k = me ? 0.45 : 0;
     const mx = me ? me.p[0] + Math.sin(inp.yaw) * 2.5 : 0, mz = me ? me.p[2] + Math.cos(inp.yaw) * 1.5 : 0, spread = me ? Math.hypot(b.p[0] - me.p[0], (b.p[2] - me.p[2]) * 1.5) : 10;
-    const tx = clamp(mix(bx, mx, k), -HALF_L + 5, HALF_L - 5), tz = clamp(mix(bz, mz, k), -HALF_W + 5, HALF_W - 4), auto = 1 + 0.35 * smooth(14, 46, spread);
+    const tx = clamp(mix(bx, mx, k), -HALF_L + 5, HALF_L - 5), tz = clamp(mix(bz, mz, k), -HALF_W + 5, HALF_W - 4), auto = 1.14 + 0.3 * smooth(14, 46, spread);
     if (!this.wideInit) { this.wideInit = true; this.focus.set(tx, 0, tz); this.aimAt.set(tx, 0, tz); this.zoomS.set(this.zoom * auto); }
     const a = this.aimAt; a.to(tx, Math.min(b.p[1], 6) * 0.25, tz, dt); this.focus.to(a.x.x, a.y.x, a.z.x, dt);      // two springs in a row: no jerk when the ball is struck
     const z = this.zoomS.to(this.zoom * auto, dt, 3), w = this.wd, fx = this.focus.x.x, fz = this.focus.z.x;
@@ -214,13 +214,13 @@ export class CameraRig {
         const past = s.phase === 'intro' ? s.phaseT : s.phase === 'kickoff' ? FLOW.intro + s.phaseT : 99, u = clamp(past / (FLOW.intro + 0.8), 0, 1); on = u < 1 && !this.skipped; tout = 0.5; const k = smooth(0, 1, u), h = 1 - k, o = this.out, dir = me && me.team ? -1 : 1;
         const a0 = h * h * h, a1 = 3 * h * h * k, a2 = 3 * h * k * k, a3 = k * k * k, fx = me ? Math.sin(this.fpYaw) : 0, fz = me ? Math.cos(this.fpYaw) : -1;
         c.p.set(a0 * dir * 27 + a1 * dir * 6 + a2 * (o.p.x - fx * 7) + a3 * o.p.x, a0 * 15 + a1 * 11 + a2 * (o.p.y + 1.6) + a3 * o.p.y, a0 * -19 + a1 * 20 + a2 * (o.p.z - fz * 7) + a3 * o.p.z);
-        const lx = -dir * 12 * h; c.lookAt(lx, 1.5 + 5 * h, 6 * h); c.q.slerp(o.q, smooth(0.5, 0.98, u)); c.fov = mix(50, o.fov, k); break;
+        const lx = -dir * 12 * h; c.lookAt(lx, 1.5 + 5 * h, 6 * h); c.turn(o.q, smooth(0.5, 0.98, u)); c.fov = mix(50, o.fov, k); break;
       }
       case 'power': {                                             // hero arc during the wind-up slow-mo; ends behind you, looking where you aim
         on = me !== null && (me.act === 'powerup' || t < 0.1 || (me.act === 'power' && me.actVar === 0 && !(me.hit & 1024) && !me.grounded)) && t < 2.6;      // leaping powers are worth seeing from outside until the strike
         tin = 0.2; tout = 0.28; if (!me) break;
         const yaw = this.fpYaw, k = smooth(0, 0.45, me.act === 'powerup' ? me.actT : t), az = yaw + Math.PI + this.side * 2.1 * (1 - k), d = mix(2.5, 2.3, k), h = mix(0.75, 2.05, k);
-        c.p.set(me.p[0] + Math.sin(az) * d, me.p[1] + h, me.p[2] + Math.cos(az) * d); c.lookAt(me.p[0], me.p[1] + mix(1.15, 1.6, k), me.p[2]); this.look.look(yaw, this.mode === 'first' ? this.fpPitch * 0.6 : 0); c.q.slerp(this.look.q, smooth(0.35, 1, k)); c.fov = 52; break;
+        c.p.set(me.p[0] + Math.sin(az) * d, me.p[1] + h, me.p[2] + Math.cos(az) * d); c.lookAt(me.p[0], me.p[1] + mix(1.15, 1.6, k), me.p[2]); this.look.look(yaw, this.mode === 'first' ? this.fpPitch * 0.6 : 0); c.turn(this.look.q, smooth(0.35, 1, k)); c.fov = 52; break;
       }
       case 'fall': {                                              // step out of the body: watching yourself tumble is funny, being inside is sickening
         on = me !== null && me.act === 'knockdown' && t < 3; tin = 0.3; tout = 0.45; if (!me) break;
@@ -228,8 +228,8 @@ export class CameraRig {
       }
       case 'goal': {                                              // see the ball hit the net first, then cut to the scorer
         on = s.phase === 'goal' && t > 1.15 && !this.skipped && who !== null; cut = true; if (!who || !on) { if (t > 1.2 || this.skipped) break; } if (!who) break;
-        if (this.cineW === 0) this.az = who.body; this.orbit += dt * 0.32; const a = this.az + this.orbit, d = 3.6 + 0.9 * Math.sin(t * 0.4), v = views[this.who].bone('chest', this.tmp); this.ch.to(v.x, v.y, v.z, dt, t < 1.2 ? 1e3 : 6);
-        c.p.set(this.ch.x.x + Math.sin(a) * d, Math.max(0.35, this.ch.y.x - 0.35 + 0.25 * t), this.ch.z.x + Math.cos(a) * d); c.lookAt(this.ch.x.x, this.ch.y.x + 0.15, this.ch.z.x); c.fov = 46; break;
+        if (this.cineW === 0) this.az = who.body; this.orbit += dt * 0.32; const a = this.az + this.orbit, d = 4.9 + 0.5 * Math.sin(t * 0.4), v = views[this.who].bone('chest', this.tmp); this.ch.to(v.x, v.y, v.z, dt, t < 1.2 ? 1e3 : 6);
+        c.p.set(this.ch.x.x + Math.sin(a) * d, Math.max(0.35, this.ch.y.x - 0.55 + 0.2 * t), this.ch.z.x + Math.cos(a) * d); c.lookAt(this.ch.x.x, this.ch.y.x + 0.5, this.ch.z.x); c.fov = 46; break;
       }
       case 'end': {
         on = s.phase === 'end' && t > 1.6 && who !== null; cut = true; if (!who) break; if (this.cineW === 0) this.az = who.body; this.orbit += dt * 0.16; const v = views[this.who].bone('chest', this.tmp); this.ch.to(v.x, v.y, v.z, dt, t < 1.65 ? 1e3 : 5);

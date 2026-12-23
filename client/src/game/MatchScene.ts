@@ -119,7 +119,7 @@ export class MatchScene {
   // ---------------------------------------------------------------- test helpers (offline)
   get local() { return this.session instanceof LocalMatch ? this.session : null; }
   teleport(id: number, x: number, z: number, y = 0) { const l = this.local; if (!l) return; for (const s of [l.prev, l.match.state]) { const p = s.players[id]; p.p[0] = x; p.p[1] = y; p.p[2] = z; p.v[0] = p.v[1] = p.v[2] = 0; } }
-  setPhase(phase: Phase) { const l = this.local; if (!l) return; const s = l.match.state; s.phase = phase; s.phaseT = 0; if (phase === 'play') s.slow = 1; this.emit({ t: 'phase', phase, key: `${s.tick}:dbg:${phase}`, tick: s.tick }); }
+  setPhase(phase: Phase) { const l = this.local; if (!l) return; const s = l.match.state; s.phase = phase; s.phaseT = 0; if (phase === 'play') { s.slow = 1; for (const p of s.players) if (p.act === 'ready' || p.act === 'celebrate' || p.act === 'dejected') { p.act = 'move'; p.actT = 0; } } this.emit({ t: 'phase', phase, key: `${s.tick}:dbg:${phase}`, tick: s.tick }); }
 }
 const NONE: SimEvent[] = [], END_DELAY = 6;
 /** acts during which the body follows your look */
