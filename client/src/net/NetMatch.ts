@@ -5,7 +5,7 @@ import { blankInput, copyInput, copyInto, interpolate, wrap } from './state';
 
 const RING = 128;            // ticks of state history (power of two)
 const MAX_LEAD = 45;         // ticks we dare to run ahead of the last snapshot; beyond that the match freezes until the link recovers
-const MARGIN = 1;            // wanted arrival margin of our inputs at the server, ticks
+const MARGIN = 0.8;          // spare input ticks we want the server to hold when it simulates
 const QUANT = 0.15;          // share of input packets allowed to arrive later than that
 const now = () => performance.now();
 
@@ -61,7 +61,7 @@ export class NetMatch implements IMatchSession {
     const s = this.snaps[this.which]; if (!decodeSnapshot(b, s)) return;
     this.lastRecv = now(); this.pending = s; this.which ^= 1;
     for (const e of s.ev) if (this.told.length < 200 || e.t === 'goal') this.told.push(e);
-    if (s.margin !== 127 && s.ack > 0) {
+    if (s.ack > 0) {
       this.margins.push(s.margin - this.shiftAt[s.ack & (RING - 1)]); if (this.margins.length > 75) this.margins.shift();
       if (this.margins.length >= 8) {
         const a = this.sorted; a.length = 0; for (const m of this.margins) a.push(m); a.sort((x, y) => x - y);

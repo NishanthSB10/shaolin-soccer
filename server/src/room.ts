@@ -2,10 +2,10 @@ import {
   AWAY_LINEUP, BotBrain, CHARS, DEFAULT_LINEUP, DT, MAX_INPUTS, Match, NUM_PLAYERS, TEAM_SIZE, encodeSnapshot, makeSlots, patchSnapshot,
   type CharId, type Difficulty, type LobbyState, type MatchSetup, type PlayerInput, type ServerMsg, type SimEvent, type StadiumId, type Team,
 } from '@ds/shared';
-import type { Member } from './member';
+import { FRAME_HEAD, type Member } from './member';
 
 const SLOT_PREF = [3, 4, 1, 2, 0];       // newcomers play up front, never in goal unless they want to
-const MAX_CATCH_UP = 6;                  // ticks per wake; beyond that the match loses time instead of the server losing its breath
+const MAX_CATCH_UP = 9;                  // ticks per wake; beyond that the match loses time instead of the server losing its breath
 const LOAD_WAIT_MS = 20_000, END_SHOW_S = 20, AFK_TICKS = 5 * 60;
 
 export interface RoomStats { ticks: number; simMs: number; botMs: number; encMs: number; snaps: number; snapBytes: number; maxSnap: number; dropped: number }
@@ -128,7 +128,7 @@ export class Room {
     this.broadcast({ t: 'over' }); this.changed();
   }
 
-  /** Called ~30 times a second: simulate what is due, then one snapshot. */
+  /** Called 30 (busy server: 20) times a second: simulate what is due, then one snapshot. */
   run(now: number): void {
     const match = this.match; if (!match || !this.brain) return;
     if (!this.running) {
@@ -162,13 +162,12 @@ export class Room {
 
   private sendSnapshot(): void {
     const t0 = performance.now(), b = encodeSnapshot(this.match!.state, this.inputs, this.evs); this.evs.length = 0;
-    let sent = 0;
     for (const m of this.members) {
       if (!m.loaded || !m.connected) continue;
-      const c = b.slice(); patchSnapshot(c, m.newest, m.margin); m.margin = 127; m.sendRaw(c); sent++;
+      const c = new Uint8Array(b.length + FRAME_HEAD); c[0] = 0x82; c[1] = 126; c[2] = b.length >> 8; c[3] = b.length & 255; c.set(b, FRAME_HEAD);
+      patchSnapshot(c.subarray(FRAME_HEAD), m.newest, m.newest - this.match!.state.tick); m.sendFrame(c);
     }
     const st = this.stats; st.snaps++; st.snapBytes += b.length; if (b.length > st.maxSnap) st.maxSnap = b.length; st.encMs += performance.now() - t0;
-    void sent;
   }
 
   onInput(m: Member, b: Uint8Array): boolean {

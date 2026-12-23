@@ -14,7 +14,7 @@ interface Conn { ws: WebSocket; ip: string; seen: number; m: Member | null; bad:
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, OPTIONS', 'Access-Control-Allow-Headers': '*', 'Cache-Control': 'no-store' };
 const STADIUMS: StadiumId[] = ['dragon', 'temple', 'harbor'];
-const CHAT_N = 3, CHAT_WINDOW_MS = 4000, CHAT_MUTE_MS = 3000, WAKE_HZ = 30;
+const CHAT_N = 3, CHAT_WINDOW_MS = 4000, CHAT_MUTE_MS = 3000;
 
 export function startServer(opts: ServerOptions = {}): Promise<RunningServer> {
   const log = opts.quiet ? () => {} : (...a: unknown[]) => console.log(new Date().toISOString(), ...a);
@@ -154,12 +154,13 @@ export function startServer(opts: ServerOptions = {}): Promise<RunningServer> {
   function leave(c: Conn, m: Member): void { c.m = null; m.ws = null; drop(m); c.idle = setTimeout(() => { if (!c.m) c.ws.close(4002, 'idle'); }, 120_000); }
 
   // One clock for all rooms, self-correcting: 30 wakes a second, 2 ticks + 1 snapshot each. It sleeps while no match runs.
+  // With three or more matches it wakes 20 times (3 ticks each) so that the free plan's tenth of a CPU stretches further; clients adapt by themselves.
   let next = performance.now(), timer: NodeJS.Timeout, stopped = false;
   const wake = () => {
     if (stopped) return;
-    const now = performance.now(); let busy = false;
-    for (const r of rooms.values()) if (r.match) { busy = true; try { r.run(now); } catch (e) { log(`room ${r.code} crashed`, e); r.stop(); } }
-    next += busy ? 1000 / WAKE_HZ : 100; if (next < performance.now()) next = performance.now() + 1;
+    const now = performance.now(); let busy = 0;
+    for (const r of rooms.values()) if (r.match) { busy++; try { r.run(now); } catch (e) { log(`room ${r.code} crashed`, e); r.stop(); } }
+    next += busy > 2 ? 50 : busy ? 1000 / 30 : 100; if (next < performance.now()) next = performance.now() + 1;
     timer = setTimeout(wake, next - performance.now());
   };
   timer = setTimeout(wake, 10);

@@ -120,7 +120,7 @@ export function decodeInputs(b: Uint8Array, out: PlayerInput[]): number {
 }
 
 // ---------------------------------------------------------------- snapshots
-/** ack = newest input tick the server has from this client; margin = how many ticks early inputs arrive (worst since the last snapshot, negative = late). */
+/** ack = newest input tick the server has from this client; margin = spare input ticks the server held when it simulated (negative = it had to guess). */
 export interface Snapshot { ack: number; margin: number; s: MatchState; held: PlayerInput[]; ev: SimEvent[] }
 
 const P_KEYS = new Set<string>(['id', 'team', 'slot', 'char', 'bot', 'p', 'v', 'yaw', 'pitch', 'body', 'grounded', 'act', 'actT', 'actDir', 'actVar', 'charge', 'stamina', 'chi', 'stun', 'immune', 'prevBtn', 'cd', 'wall', 'goals', 'assists', 'saves',
