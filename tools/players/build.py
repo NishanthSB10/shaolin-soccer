@@ -14,7 +14,8 @@ def cover_sets():
     g = bvh(z['v'], t[np.isin(p[t[:, 0]], (0, 1, 2, 3))]); hid = np.zeros(len(body), bool); hid[used] = rays(g, body[used] + n[used] * 1e-4 - n[used] * .006, n[used], .13)
     foot = W[:, [B[x + s] for x in ('foot', 'toe') for s in 'LR']].sum(1) > .5; hid |= foot
     e, _, _ = edges(q)
-    for _ in range(2): vis = ~hid; k = vis[e].any(1); hid2 = hid.copy(); hid2[e[k].ravel()] = False; hid = hid2 | foot
+    leg = W[:, [B['thighL'], B['thighR'], B['shinL'], B['shinR']]].sum(1) > .5
+    for it in range(2): vis = ~hid | (leg if it else False) & False; k = vis[e].any(1); hid2 = hid.copy(); hid2[e[k].ravel()] = False; hid = hid2 | foot
     keep = (~hid)[q].any(1)
     # inner mouth / nostril / eye socket pockets are cheap: keep. Shorts under the shirt:
     s = bvh(z['v'], t[p[t[:, 0]] == 0]); sv = np.where(p == 1)[0]; h = np.zeros(len(p), bool); h[sv] = rays(s, z['v'][sv] - z['n'][sv] * .004, z['n'][sv], .06); e2 = np.sort(np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]), 1)
@@ -59,13 +60,20 @@ def beard_mask():
     front = np.clip((z - (ear + .012)) / .012, 0, 1); chin = my - .052                          # cheek line rises from the mouth corner to the sideburn
     line = my - .012 + np.clip((x - .030) / .045, 0, 1) * .062; b = np.clip((line - y) / .010, 0, 1) * front * np.clip((y - (chin - .034)) / .018, 0, 1); lip = np.exp(-((x / .029) ** 4 + ((y - my) / .0135) ** 4)); b = b * (1 - lip); n = normals(v, tris(base()['f'][base()['g'] == 'body'])); b *= np.clip((n[:, 1] + 1.25) / .25, 0, 1)
     ms = np.exp(-((x / .032) ** 4)) * np.clip((y - my - .008 + x * .30) / .004, 0, 1) * np.clip((my + .026 - x * .28 - y) / .005, 0, 1) * (z > ez[2]); return b * hd, ms * hd, my
+def shoulders(W, v, rig):
+    """the deltoid cap stays with the collar bone, so hanging arms do not square the shoulders"""
+    W = W.copy()
+    for sd in 'LR':
+        a, b = rig.J[B['arm' + sd]], rig.J[B['fore' + sd]]; d = b - a; t = ((v - a) @ d) / (d @ d); k = np.clip((t + .1) / .35, 0, 1); k = k * k * (3 - 2 * k); m = W[:, B['arm' + sd]] * (1 - k); W[:, B['arm' + sd]] -= m; W[:, B['clav' + sd]] += m
+    return W
 def beard_cards(c, v, seed=3):
     """hair cards rooted on the beard area; returns verts, tris, uv (0..1 inside the beard rect)"""
     b, ms, _ = beard_mask(); bd = c['beard']; q = base()['f'][base()['g'] == 'body']; t = tris(q); n = normals(v, t); r = np.random.default_rng(seed); A = np.linalg.norm(np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]), axis=1); V, T, U = [], [], []; my = joints(v)['oris05____head']; long = bd['kind'] == 'long'
-    for mask, cnt, must in ((b, bd['n'], 0), (ms, bd['n'] // 5, 1)):
+    chin = b * np.exp(-(v[:, 0] / .030) ** 2) * (v[:, 1] > my[1] - .075)
+    for mask, cnt, must in ((b, bd['n'], 0), (ms, bd['n'] // 5, 1), *([(chin, 110, 0)] if long else [])):
         p = A * mask[t].mean(1); p /= p.sum(); idx = r.choice(len(t), cnt, p=p); w = r.dirichlet((1, 1, 1), cnt); root = (v[t[idx]] * w[..., None]).sum(1); nn = nrm((n[t[idx]] * w[..., None]).sum(1)); sd = np.sign(root[:, 0] + 1e-6)
         for k in range(cnt):
-            chinw = np.exp(-(root[k, 0] / .040) ** 2); L = r.uniform(*bd['len']) * ((.35 + .9 * chinw) if long and not must else 1) * (.55 if must and long else 1); down = np.array([sd[k] * (.35 if must else .05), -1, .10 + .25 * chinw]); down = nrm(down + r.normal(size=3) * .10); g = nrm(down - nn[k] * (down @ nn[k]) * (.75 if not long else .55) + nn[k] * (.20 if long else .34)); side = nrm(np.cross(nn[k], g) + r.normal(size=3) * .10); wd = bd['w'] * r.uniform(.7, 1.2) * (.7 if must else 1); S = 4 if long else 3; u0 = r.integers(0, 4) / 4; o = sum(len(x) for x in V); a = []
+            chinw = np.exp(-(root[k, 0] / .040) ** 2); L = r.uniform(*bd['len']) * ((.35 + .9 * chinw) if long and not must else 1) * (.36 if must and long else 1); down = np.array([sd[k] * (.95 if must and long else .35 if must else .05), -1, .10 + .25 * chinw]); down = nrm(down + r.normal(size=3) * .10); g = nrm(down - nn[k] * (down @ nn[k]) * (.75 if not long else .55) + nn[k] * (.20 if long else .42)); side = nrm(np.cross(nn[k], g) + r.normal(size=3) * .10); wd = bd['w'] * r.uniform(.7, 1.2) * (.7 if must else 1); S = 4 if long else 2; u0 = r.integers(0, 4) / 4; o = sum(len(x) for x in V); a = []
             for s in range(S):
                 f = s / (S - 1); d = nrm(g * (1 - f * .55) + down * f * .55); pt = root[k] + nn[k] * (.0012 - .003 * (s == 0)) + d * L * f + np.array([0, 0, -.012 * chinw * f * f if long else 0]); ww = wd * (1 - .45 * f if not long else 1.05 - .6 * f * f); a += [pt - side * ww / 2, pt + side * ww / 2]; U += [[u0 + .01, 1 - f * .98], [u0 + .24, 1 - f * .98]]
             V.append(np.array(a)); T += [[o + 2 * s, o + 2 * s + 1, o + 2 * s + 3] for s in range(S - 1)] + [[o + 2 * s, o + 2 * s + 3, o + 2 * s + 2] for s in range(S - 1)]
@@ -83,7 +91,7 @@ def build(ci):
     import time; t0 = time.time(); c = CAST[ci]; z = np.load(f'{WORK}/kit.npz'); cs = cover_sets(); Bm = base(); bm = Bm['g'] == 'body'; q, qt = Bm['f'][bm], Bm['ft'][bm]
     v = morph(**c['m'], detail=c['d']) * .1; used = np.unique(q); y0 = v[used, 1].min(); s = c['height'] / (v[used, 1].max() - y0); v = (v - [0, y0, 0]) * s; bn = normals(v, tris(q)); W = base_weights(); btree = cKDTree(v[used])
     # ----- kit -----
-    kv, kt, kuv, part, side = z['v'], z['t'][cs['kt']], z['uv'], z['part'][:, 0], z['part'][:, 1]; K = field(z['body'][used], v[used], kv); _, inv, first = weldn(kv, kt, part); K = K[first]; pt = part[first]; kt_w = inv[kt]; gap = np.array([.0055, .0045, .0028, .004, 0, .0035, .0012, .008])[pt]
+    kv, kt, kuv, part, side = z['v'], z['t'][cs['kt']], z['uv'], z['part'][:, 0], z['part'][:, 1]; K = field(z['body'][used], v[used], kv); _, inv, first = weldn(kv, kt, part); K = K[first]; pt = part[first]; kt_w = inv[kt]; gap = np.array([.0065, .0095, .0028, .004, 0, .0035, .0012, .008])[pt]
     for it in range(6):
         K0 = K; K = K + push(K, v[used], bn[used], gap, btree) * (pt != 4)[:, None]; D = smooth(K - K0, kt_w, 2, .5, (pt < 2) * 1.); K = K0 + np.where((pt < 2)[:, None], D, K - K0)
     K = K + push(K, v[used], bn[used], gap * .8, btree) * (pt != 4)[:, None]
@@ -103,9 +111,9 @@ def build(ci):
         mm = m & (sd_ == k); a, tpos = rig.J[B['foot' + sd]], rig.J[B['toe' + sd]]; zt = (K[mm][:, 2] - (tpos[2] - .012)) / .03; wt = np.clip(zt * .5 + .5, 0, 1); wt = wt * wt * (3 - 2 * wt); KW[mm] = 0; KW[mm, B['toe' + sd]] = wt; KW[mm, B['foot' + sd]] = 1 - wt
         sh_ = np.clip((K[mm][:, 1] - a[1] + .01) / .05, 0, 1) * .35 * (K[mm][:, 2] < a[2] + .03); KW[mm, B['shin' + sd]] = sh_; KW[mm, B['foot' + sd]] = np.maximum(KW[mm, B['foot' + sd]] - sh_, 0)
         mm = (pt == 2) & (sd_ == k); KW[mm, B['toe' + sd]] = 0
-    KW /= np.maximum(KW.sum(1, keepdims=True), 1e-9); Kn = normals(K, kt_w)
+    KW /= np.maximum(KW.sum(1, keepdims=True), 1e-9); KW = shoulders(KW, K, rig); Kn = normals(K, kt_w)
     # ----- skin -----
-    kq, kqt = q[cs['keep']], qt[cs['keep']]; u, iv = np.unique(np.stack([kq.ravel(), kqt.ravel()], 1), axis=0, return_inverse=True); st = tris(iv.reshape(-1, 4)); si = u[:, 0]; suv = Bm['vt'][u[:, 1]]; sv, sn, sw = v[si], bn[si], W[si]
+    kq, kqt = q[cs['keep']], qt[cs['keep']]; u, iv = np.unique(np.stack([kq.ravel(), kqt.ravel()], 1), axis=0, return_inverse=True); st = tris(iv.reshape(-1, 4)); si = u[:, 0]; suv = Bm['vt'][u[:, 1]]; sv, sn, sw = v[si], bn[si], shoulders(W[si], v[si], rig)
     hd = suv[:, 0] > .625; hd &= suv[:, 1] > .14; hands = (suv[:, 1] < .2) & (suv[:, 0] > .35) & (suv[:, 0] < .765); hands &= ~hd; arm = np.abs(sv[:, 0]) > .23 * c['height'] / 1.8; arm &= ~hands & ~hd & (sv[:, 1] > c['height'] * .5); leg = ~hd & ~hands & ~arm & (sv[:, 1] < c['height'] * .5); neck = ~(hd | hands | arm | leg); L = sv[:, 0] > 0
     At = Atlas(SK); nuv = np.zeros_like(suv); X = 1124
     def chart(m, x, y, w, h, pad=.004): a, b = suv[m].min(0) - pad, suv[m].max(0) + pad; k = At.rect(x, y, w, h, a[0], a[1], b[0], b[1]); nuv[m] = At.map(k, suv[m])
@@ -142,7 +150,7 @@ def build(ci):
     for sd in 'LR': a, b = J[B['arm' + sd]], J[B['fore' + sd]]; tt = ((K - a) @ nrm(b - a)) / np.linalg.norm(b - a); m = ms & (np.sign(K[:, 0]) == np.sign(a[0])) & (np.abs(K[:, 0]) > np.abs(a[0]) * .9); fr[m] = np.maximum(fr[m], np.clip((tt[m] - .25) / .6, 0, 1) * .75)
     ms = pt == 1; hy = K[ms][:, 1]; fr[ms] = np.clip(1 - (hy - hy.min()) / .26, 0, 1) * .8
     # ----- write -----
-    kpart = part; colk = np.stack([aok[inv] * 255, fr[inv] * 255, kpart * 30, side * 100], 1); cols = np.stack([aos * 255, np.zeros(len(SV)), eye * 255, np.zeros(len(SV))], 1); colh = np.stack([np.full(len(HV), 255), np.zeros(len(HV)), hk * 60, np.zeros(len(HV))], 1)
+    kpart = part; colk = np.stack([aok[inv] * 255, fr[inv] * 255, kpart * 30, side * 100], 1); cols = np.stack([aos * 255, np.zeros(len(SV)), eye * 255, np.zeros(len(SV))], 1); colh = np.stack([np.where(hk == 3, 120 if c.get('beard', {}).get('kind') == 'full' else 215, 255), np.zeros(len(HV)), hk * 60, np.zeros(len(HV))], 1)
     def grp(t, lab, order): l = lab[t].max(1) if lab.dtype != bool else lab[t].all(1).astype(int); return [t[l == g] for g in order]
     hdw = SW[:, ix('head', 'jaw', 'eyeL', 'eyeR', 'lidL', 'lidR')].sum(1) + SW[:, B['neck']] * .5; ghead = (hdw[ST] > .32).all(1); hw_ = SW[:, ix('handL', 'handR') + fing].sum(1); ghand = (hw_[ST] > .5).all(1) & ~ghead
     # first person hides the head: close the neck with a dark lid
@@ -176,7 +184,7 @@ def textures(c, At, H, HR, tex, hmask):
         d[..., :3] = np.clip(col, 0, 1) * 255; paste(d, HR['hair'])
     br = tex('eyebrows', c['brow']).astype(np.float32); bc = np.array(c['haircol']) ** .4545 * 255 * .8; bc = np.minimum(bc, [150, 146, 140] if c['id'] == 5 else [105, 92, 84]); br[..., :3] = bc; paste(br, HR['brow']); la = tex('eyelashes', 'eyelashes01').astype(np.float32); la[..., :3] = 12; paste(la, HR['lash'])
     if c.get('beard'):
-        x0, y0, x1, y1 = [int(q) for q in (HR['beard'][0] * S, (1 - HR['beard'][3]) * th, S, (1 - HR['beard'][1]) * th)]; sa, sc_ = strands(x1 - x0, y1 - y0); hc = np.array(c['haircol']) ** .4545 * 255; T[y0:y1, x0:x1, 3] = np.clip(sa * 1.25, 0, 1) * 255; T[y0:y1, x0:x1, :3] = np.clip(hc * (.55 + .5 * sc_[..., None] / np.maximum(sa, .2)[..., None]), 0, 255)
+        x0, y0, x1, y1 = [int(q) for q in (HR['beard'][0] * S, (1 - HR['beard'][3]) * th, S, (1 - HR['beard'][1]) * th)]; sa, sc_ = strands(x1 - x0, y1 - y0); hc = np.array(c['haircol']) ** .4545 * 255; T[y0:y1, x0:x1, 3] = np.clip(sa * (1.25 if c['beard']['kind'] == 'long' else 1.7), 0, 1) * 255; T[y0:y1, x0:x1, :3] = np.clip(hc * (.55 + .5 * sc_[..., None] / np.maximum(sa, .2)[..., None]), 0, 255)
     A = T[..., 3]; rgb = T[..., :3] * (A[..., None] > 8); mm = (A > 60).astype(np.float32); bl = cv2.blur(rgb * mm[..., None], (31, 31)) / np.maximum(cv2.blur(mm, (31, 31)), 1e-3)[..., None]; rgb = np.where(mm[..., None] > 0, rgb, bl); d_ = webp(f"{OUT}/c{c['id']}_hair.webp", np.dstack([rgb, A]), 84); print('  textures', a, b, d_)
 if __name__ == '__main__':
     for i in ([int(x) for x in sys.argv[1:]] or range(6)): build(i)

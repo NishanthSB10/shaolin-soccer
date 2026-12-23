@@ -11,12 +11,14 @@ const FOOT = [B.footL, B.footR], TOE = [B.toeL, B.toeR], THIGH = [B.thighL, B.th
 const strideLen = (v: number) => .62 + .135 * v;                 // same as the sim's footsteps
 interface Layer { key: number; clip: Clip | null; clip2: Clip | null; mix: number; t: number; mirror: boolean; mask: F32; w: number; blend: number; ik: number; grip: number }
 interface Foot { on: boolean; x: number; z: number; yaw: number; w: number; step: number; fx: number; fz: number; fyaw: number }
+const hyp = (a: number, b: number, c = 0) => Math.sqrt(a * a + b * b + c * c);
 const newFoot = (): Foot => ({ on: false, x: 0, z: 0, yaw: 0, w: 0, step: -1, fx: 0, fz: 0, fyaw: 0 });
 const IDX: Partial<Record<Act, number>> = {}; (['move', 'kick', 'pass', 'lob', 'volley', 'bicycle', 'header', 'trap', 'charge', 'tackle', 'slide', 'skill', 'jump', 'windstep', 'wallrun', 'fall', 'land', 'stagger', 'knockdown', 'getup', 'dive', 'catch', 'hold', 'throw', 'powerup', 'power', 'celebrate', 'dejected', 'ready'] as Act[]).forEach((a, i) => { IDX[a] = i; });
 /** how much the first-person camera follows the real head */
 const TRACK: Partial<Record<Act, number>> = { slide: .85, knockdown: .8, getup: .8, dive: .8, bicycle: .7, tackle: .5, stagger: .5, power: .35, powerup: .3, skill: .3, header: .4 };
 /** same for its height */
 const TRACKY: Partial<Record<Act, number>> = { slide: .95, knockdown: .9, getup: .9, dive: .9, bicycle: .85, tackle: .85, stagger: .7, power: .8, powerup: .8, celebrate: .7, header: .6, skill: .6 };
+const EYES = [B.eyeL, B.eyeR], WIND = CHARS.map(c => 'wind_' + c.power), POW = CHARS.map(c => 'pow_' + c.power), DEF = CHARS.map(c => 'def_' + c.power), CELN = ['cel_0', 'cel_1', 'cel_2', 'cel_3'];
 const CEL = [1, 2, 0, 3, 2, 3];
 const T = new Float32Array(16), foot0 = new Float32Array(6), footG = new Float32Array(8), pole = new Float32Array(6);
 
@@ -52,9 +54,9 @@ export class Motion {
       case 'dive': if (this.diveF) { c = clip('dive_f'); v = 1; } else { c = clip('dive_lo'); l.clip2 = clip('dive_hi'); l.mix = clamp(p.aimP ?? .3, 0, 1); l.mirror = p.actVar < 0; l.w = smooth(.12, .5, Math.abs(p.actVar)); } l.blend = .08; break;
       case 'catch': case 'hold': c = clip('hold'); l.t = a === 'catch' ? 0 : t; l.mask = M_UPPER; l.w = .95; l.blend = .12; l.grip = 1; break;
       case 'throw': c = clip('throw'); l.mask = this.speed > 1.5 ? M_UPPER : M_FULL; l.blend = .09; break;
-      case 'powerup': c = clip('wind_' + CHARS[p.char].power); l.blend = .14; break;
-      case 'power': c = clip((p.actVar === 1 ? 'def_' : 'pow_') + CHARS[p.char].power); l.blend = .08; l.ik = p.actVar === 1 ? 0 : .8; break;
-      case 'celebrate': { v = (CEL[p.char] + (p.goals ?? 0)) % 4; if (this.speed > 1.6) { c = clip('cel_run'); l.mask = M_UPPER; l.w = .9; v = 5; } else c = clip('cel_' + v); l.blend = .25; break; }
+      case 'powerup': c = clip(WIND[p.char]); l.blend = .14; break;
+      case 'power': c = clip((p.actVar === 1 ? DEF : POW)[p.char]); l.blend = .08; l.ik = p.actVar === 1 ? 0 : .8; break;
+      case 'celebrate': { v = (CEL[p.char] + (p.goals ?? 0)) % 4; if (this.speed > 1.6) { c = clip('cel_run'); l.mask = M_UPPER; l.w = .9; v = 5; } else c = clip(CELN[v]); l.blend = .25; break; }
       case 'dejected': c = clip('dejected'); l.blend = .4; l.t = t + this.seed; if (this.speed > .8) { l.mask = M_UPPER; l.w = .7; v = 1; } break;
     }
     if ((p.call ?? 0) > 0 && !c) { c = clip('call'); l.mask = M_ARMS; l.w = smooth(0, .12, p.call ?? 0); l.t = this.time; l.mirror = this.id % 2 === 0; v = 1; }
@@ -81,7 +83,7 @@ export class Motion {
     // keepers dive sideways, facing the shot: the sim turns the body along the dive, the picture keeps it across
     if (p.act === 'dive') { if (this.lastAct !== 'dive') { const a = wrap(p.actDir - p.yaw), n = Math.abs(a); this.diveF = n < .6 || n > 2.55; this.bodyOff = wrap(this.body - p.body); } const want = this.diveF ? p.actDir : p.actDir + (p.actVar >= 0 ? PI / 2 : -PI / 2); this.bodyOff = wrap(this.bodyOff + wrap(want - p.body - this.bodyOff) * damp(26, sd)); }
     else this.bodyOff *= 1 - damp(p.act === 'catch' || p.act === 'hold' ? 5 : 9, sd); this.lastAct = p.act; const body = this.body = this.first ? p.body : wrap(p.body + this.bodyOff);
-    const sb = Math.sin(body), cb = Math.cos(body), vx = p.v[0], vz = p.v[2], speed = this.speed = Math.hypot(vx, vz), h = p.p[1], ground = this.onGround = p.grounded || h < .02 ? 1 : 0; this.vyS = p.v[1];
+    const sb = Math.sin(body), cb = Math.cos(body), vx = p.v[0], vz = p.v[2], speed = this.speed = hyp(vx, vz), h = p.p[1], ground = this.onGround = p.grounded || h < .02 ? 1 : 0; this.vyS = p.v[1];
     // --- velocity relative to the body: forward clips with turned hips, backpedal clips behind
     const rel = speed > .3 ? wrap(Math.atan2(vx, vz) - body) : this.hipYaw, ar = Math.abs(rel); this.back = lerp(this.back, ar > (this.back > .5 ? 1.75 : 2.0) ? 1 : 0, damp(16, sd));
     const wantHip = this.back > .5 ? clamp(rel > 0 ? rel - PI : rel + PI, -.95, .95) : clamp(rel, -1.05, 1.05); this.hipYaw = lerp(this.hipYaw, speed > .3 ? wantHip : 0, damp(12, sd));
@@ -115,11 +117,11 @@ export class Motion {
     const fpk = me ? .4 : 1; rot(q, 0, 0, this.leanF * fpk); rot(q, 0, 2, -this.leanS * fpk); rx += this.leanS * ry * .9; rz += this.leanF * ry * .8; if (this.drop < 0) { rot(q, B.spine1 * 4, 0, -this.drop * .9 * fpk); rot(q, B.spine2 * 4, 0, -this.drop * .6 * fpk); }
     // --- torso stays with the body while the hips turn; breathing; look
     if (hy) { rot(q, B.spine1 * 4, 1, -hy * .30); rot(q, B.spine2 * 4, 1, -hy * .32); rot(q, B.chest * 4, 1, -hy * .30); }
-    const br = Math.sin(this.time * (1.6 + this.effort * 2.4) + this.seed) * (.010 + .022 * this.effort); rot(q, B.chest * 4, 0, -br); rot(q, B.clavL * 4, 2, br * .9); rot(q, B.clavR * 4, 2, -br * .9);
+    const br = Math.sin(this.time * (1.6 + this.effort * 2.4) + this.seed) * (.010 + .022 * this.effort); rot(q, B.chest * 4, 0, -br); rot(q, B.clavL * 4, 2, br * .9 - .055); rot(q, B.clavR * 4, 2, .055 - br * .9);
     this.look(p, f, sd, full === 1, sb, cb, me); this.effort = Math.max(0, lerp(this.effort, smooth(4, 8.5, speed) * .7, damp(.7, sd)));
     this.face(sd, p); const rn = smooth(3, 8, speed) * (1 - full); const fist = p.act === 'charge' || p.act === 'kick' ? .55 : p.act === 'dive' ? .06 : l.grip ? .22 : p.act === 'powerup' ? .12 : p.act === 'power' ? .1 : p.act === 'celebrate' ? .85 : lerp(.27, .62, rn); this.curlL = lerp(this.curlL, fist, damp(12, sd)); this.curlR = lerp(this.curlR, fist + (l.grip ? 0 : .03), damp(12, sd)); const spr = 1 - this.curlL; hand(q, 0, this.curlL, this.curlL * .9, spr); hand(q, 1, this.curlR, this.curlR * .9, spr);
     if (me) {        // first person: hands come up into the picture
-      const a = p.act === 'powerup' ? .30 : p.act === 'power' ? .12 : full ? 0 : lerp(.06, .30, rn) * (l.clip ? .5 : 1), k2 = this.fpArm = lerp(this.fpArm, a, damp(10, dt)); for (let s = 0; s < 2; s++) { rot(q, ARM[s] * 4, 0, -k2); rot(q, FORE[s] * 4, 0, -k2 * .55); }
+      const a = p.act === 'powerup' ? .30 : p.act === 'power' ? .12 : full ? 0 : lerp(.08, .60, rn) * (l.clip ? .5 : 1), k2 = this.fpArm = lerp(this.fpArm, a, damp(10, dt)); for (let s = 0; s < 2; s++) { rot(q, ARM[s] * 4, 0, -k2); rot(q, FORE[s] * 4, 0, -k2 * .55); }
     }
     this.hair(sd, sb, cb, q); fk(rig, q, rx, ry, rz, G, X);
     // --- eye point; in first person the body is slid under the camera, legs follow by IK
@@ -128,7 +130,7 @@ export class Motion {
     for (let s = 0; s < 2; s++) {
       const F = this.feet[s], h3 = THIGH[s], sk = SHIN[s], ft = FOOT[s]; let x = foot0[s * 3], y = foot0[s * 3 + 1], z = foot0[s * 3 + 2], yaw = 0;
       if (F.w > .001) { const dx = F.x - this.px, dz = F.z - this.pz, lx = dx * cb - dz * sb, lz = dx * sb + dz * cb; let ly = y; if (F.step >= 0) ly = Math.max(y, rig.ankle + this.lift + Math.sin(F.step * PI) * .075); x = lerp(x, lx, F.w); z = lerp(z, lz, F.w); y = lerp(y, ly, F.w); yaw = wrap(F.yaw - this.body - this.twistOf(s)) * F.w; }
-      let bx = 0, by = 0, bz = 0; if (l.ik && l.clip && l.clip.hit >= 0 && (s === 1) !== l.mirror) { const t = l.t - l.clip.hit, w = l.ik * smooth(-.07, -.005, t) * (1 - smooth(.015, .09, t)); if (w > 0) { const b = f.state.ball.p, dx = b[0] - this.px, dz = b[2] - this.pz, ux = dx * cb - dz * sb, uz = dx * sb + dz * cb, uy = b[1] - this.py; bx = ux - x; by = uy - .02 - y; bz = uz - .16 - z; const d = Math.hypot(bx, by, bz), m = d > .9 ? 0 : Math.min(1, .42 / Math.max(d, .01)) * w; bx *= m; by *= m; bz *= m; } }
+      let bx = 0, by = 0, bz = 0; if (l.ik && l.clip && l.clip.hit >= 0 && (s === 1) !== l.mirror) { const t = l.t - l.clip.hit, w = l.ik * smooth(-.07, -.005, t) * (1 - smooth(.015, .09, t)); if (w > 0) { const b = f.state.ball.p, dx = b[0] - this.px, dz = b[2] - this.pz, ux = dx * cb - dz * sb, uz = dx * sb + dz * cb, uy = b[1] - this.py; bx = ux - x; by = uy - .02 - y; bz = uz - .16 - z; const d = hyp(bx, by, bz), m = d > .9 ? 0 : Math.min(1, .42 / Math.max(d, .01)) * w; bx *= m; by *= m; bz *= m; } }
       x += bx; y += by; z += bz;
       if (me && l.ik && l.clip && l.clip.hit >= 0 && (s === 1) !== l.mirror) { const t = l.t - l.clip.hit, w = smooth(.0, .09, t) * (1 - smooth(.15, .36, t)); y += .40 * w; z += .14 * w; }     // his own follow-through rises into the picture
       if (ground && !full) { const low = rig.ankle + this.lift; if (y < low) y = low; }
@@ -154,7 +156,7 @@ export class Motion {
       const F = this.feet[s], x = foot0[s * 3], z = foot0[s * 3 + 2], wx = this.px + x * cb + z * sb, wz = this.pz - x * sb + z * cb, want = lk && (stand || (O.c & (1 << s)) !== 0) && foot0[s * 3 + 1] < this.rig.ankle + this.lift + .09;
       if (!want) { F.on = false; F.step = -1; F.w = this.first ? 0 : lerp(F.w, 0, damp(full ? 16 : 24, dt)); if (F.w < .004) F.w = 0; continue; }
       if (!F.on) { F.on = true; if (F.w < .3) { F.x = wx; F.z = wz; F.yaw = this.body; F.w = Math.max(F.w, this.first ? 1 : .3); } F.step = -1; }
-      F.w = lerp(F.w, 1, damp(22, dt)); const ex = wx - F.x, ez = wz - F.z, er = Math.hypot(ex, ez), ey = wrap(this.body - F.yaw), other = this.feet[1 - s];
+      F.w = lerp(F.w, 1, damp(22, dt)); const ex = wx - F.x, ez = wz - F.z, er = hyp(ex, ez), ey = wrap(this.body - F.yaw), other = this.feet[1 - s];
       if (F.step >= 0) { F.step += dt / .2; const u = Math.min(F.step, 1), e = u * u * (3 - 2 * u); F.x = lerp(F.fx, wx, e); F.z = lerp(F.fz, wz, e); F.yaw = F.fyaw + wrap(this.body - F.fyaw) * e; if (u >= 1) F.step = -1; }
       else if (stand && (er > .13 || Math.abs(ey) > .55) && (other.step < 0 || er > .5) ) { F.step = 0; F.fx = F.x; F.fz = F.z; F.fyaw = F.yaw; }
       else if (full && er > .5) { F.on = false; F.w *= .5; }
@@ -162,7 +164,7 @@ export class Motion {
   }
 
   private look(p: PlayerState, f: Frame, dt: number, full: boolean, sb: number, cb: number, me: boolean) {
-    let y = wrap(p.yaw - this.body), x = p.pitch; const b = f.state.ball, dx = b.p[0] - p.p[0], dz = b.p[2] - p.p[2], d = Math.hypot(dx, dz);
+    let y = wrap(p.yaw - this.body), x = p.pitch; const b = f.state.ball, dx = b.p[0] - p.p[0], dz = b.p[2] - p.p[2], d = hyp(dx, dz);
     if (!me && d > .5) { const by = wrap(Math.atan2(dx, dz) - this.body), w = Math.abs(by) < 1.5 ? .85 : 0; if (w) { y = lerp(y, by, w); x = lerp(x, clamp(Math.atan2(b.p[1] - this.c.height * .93 - p.p[1], d), -.6, .7), w); } }
     if (p.act === 'dejected' || p.act === 'knockdown' || p.act === 'celebrate') { y = 0; x = 0; }
     const w = full ? .35 : 1, k = damp(me ? 30 : 9, dt); this.lookY += (clamp(y, -1.25, 1.25) * w - this.lookY) * k; this.lookP += (clamp(x, -.85, .8) * w - this.lookP) * k;
@@ -176,7 +178,7 @@ export class Motion {
   private face(dt: number, p: PlayerState) {
     this.blink -= dt; if (this.blink < -.16) this.blink = 1.2 + Math.abs(Math.sin(this.time * 7.7 + this.seed)) * 3.6; const c = this.blink < 0 ? Math.sin(clamp(-this.blink / .16, 0, 1) * PI) : 0, q = this.q;
     this.gazeT -= dt; if (this.gazeT < 0) { this.gazeT = .4 + Math.abs(Math.sin(this.time * 3.1 + this.seed * 2)) * 1.6; this.gazeX = Math.sin(this.time * 12.9 + this.seed) * .10; this.gazeY = Math.sin(this.time * 7.3 + this.seed) * .05; }
-    const down = p.act === 'knockdown' ? .75 : 0, lid = Math.max(c, down) * .52 + .02; for (const e of [B.eyeL, B.eyeR]) { q[e * 4] = Math.sin(this.gazeY * .5); q[e * 4 + 1] = Math.sin(this.gazeX * .5); q[e * 4 + 2] = 0; q[e * 4 + 3] = Math.cos(.05); }
+    const down = p.act === 'knockdown' ? .75 : 0, lid = Math.max(c, down) * .52 + .02; for (let i = 0; i < 2; i++) { const e = EYES[i]; q[e * 4] = Math.sin(this.gazeY * .5); q[e * 4 + 1] = Math.sin(this.gazeX * .5); q[e * 4 + 2] = 0; q[e * 4 + 3] = Math.cos(.05); }
     for (let i = 0; i < 2; i++) { const e = (i ? B.lidR : B.lidL) * 4; q[e] = Math.sin(lid * .5); q[e + 1] = 0; q[e + 2] = 0; q[e + 3] = Math.cos(lid * .5); }
     const a = p.act, open = a === 'power' ? .30 : a === 'celebrate' ? .24 + .1 * Math.sin(this.time * 9) : a === 'kick' || a === 'volley' || a === 'bicycle' ? .12 : a === 'knockdown' && p.actT < .8 ? .26 : a === 'slide' || a === 'dive' ? .14 : .015 + this.effort * .05; this.jaw = lerp(this.jaw, open, damp(14, dt)); const j = B.jaw * 4; q[j] = Math.sin(this.jaw * .5); q[j + 1] = q[j + 2] = 0; q[j + 3] = Math.cos(this.jaw * .5);
   }
@@ -195,14 +197,14 @@ export class Motion {
   }
 
   /** diving hands go for a ball that comes close */
-  private reach(f: Frame, sb: number, cb: number) { const X = this.X, a = HAND[0] * 3, c = HAND[1] * 3, b = f.state.ball.p, dx = b[0] - this.px, dz = b[2] - this.pz, d = Math.hypot(dx * cb - dz * sb - (X[a] + X[c]) / 2, b[1] - this.py - (X[a + 1] + X[c + 1]) / 2, dx * sb + dz * cb - (X[a + 2] + X[c + 2]) / 2); return 1 - smooth(.35, .75, d); }
+  private reach(f: Frame, sb: number, cb: number) { const X = this.X, a = HAND[0] * 3, c = HAND[1] * 3, b = f.state.ball.p, dx = b[0] - this.px, dz = b[2] - this.pz, d = hyp(dx * cb - dz * sb - (X[a] + X[c]) / 2, b[1] - this.py - (X[a + 1] + X[c + 1]) / 2, dx * sb + dz * cb - (X[a + 2] + X[c + 2]) / 2); return 1 - smooth(.35, .75, d); }
 
   private grip(f: Frame, sb: number, cb: number) {
     const G = this.G, X = this.X, b = f.state.ball.p, dx = b[0] - this.px, dz = b[2] - this.pz, bx = dx * cb - dz * sb, bz = dx * sb + dz * cb, by = b[1] - this.py, w = this.hold;
     for (let s = 0; s < 2; s++) {
       const m = s ? -1 : 1, h = HAND[s], tx = lerp(X[h * 3], bx + m * .135, w), ty = lerp(X[h * 3 + 1], by - .03, w), tz = lerp(X[h * 3 + 2], bz - .085, w); ik2(G, X, ARM[s], FORE[s], h, this.rig.upLen, this.rig.foLen, tx, ty, tz, m * .8, -.7, -.9);
       // elbows bend the other way round: turn both bones half a turn about their own axis
-      for (const a of [ARM[s], FORE[s]]) qpost(G, a * 4, 0, 1, 0, 0);
+      qpost(G, ARM[s] * 4, 0, 1, 0, 0); qpost(G, FORE[s] * 4, 0, 1, 0, 0);
       const g = h * 4; T[0] = G[g]; T[1] = G[g + 1]; T[2] = G[g + 2]; T[3] = G[g + 3]; qmul(T, 4, G, FORE[s] * 4, HGRIP[s], 0); qlerp(G, g, T, 0, T, 4, w); fkFrom(this.rig, this.q, G, X, HAND_KIDS[s]);
     }
   }

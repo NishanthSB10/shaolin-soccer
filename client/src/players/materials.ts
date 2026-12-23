@@ -35,7 +35,7 @@ export function skinMaterial(map: THREE.Texture, normalMap: THREE.Texture, u: Pl
 }
 /** back name/number and front number rectangles in the kit atlas: x, y (centre), half size in uv */
 export const DECAL = { back: [.7496, .7725, .192, .1355], front: [.1894, .8420, .040, .037] };
-const WOBBLE = `{ float k = aux.g * aux.g; if ( k > .001 ) { vec3 q = position; float a = q.y * 13. + q.x * 9. + uWob2.x, b = q.y * 7. - q.z * 15. + uWob2.x * 1.31; transformed += k * ( uWob.xyz + uWob2.yzw * ( sin( a ) * .6 + sin( b ) * .4 ) ); } }`;
+const WOBBLE = `{ float k = aux.g * aux.g; if ( k > .001 ) { vec3 q = position; float a = q.y * 13. + q.x * 9. + uWob2.x, b = q.y * 7. - q.z * 15. + uWob2.x * 1.31; vec3 w = uWob.xyz * 1.5 + uWob2.yzw * ( sin( a ) * .6 + sin( b ) * .4 ); float o = dot( w, objectNormal ); transformed += k * ( objectNormal * max( o, 0. ) + ( w - objectNormal * o ) * .28 ); } }     // billows away from the body, never into it`;
 export function kitMaterial(map: THREE.Texture, normalMap: THREE.Texture, u: PlayerUniforms) {
   const D = DECAL, dec = (r: number[], a: string) => `{ vec2 q = ( vMapUv - vec2( ${r[0].toFixed(5)}, ${r[1].toFixed(5)} ) ) / vec2( ${r[2].toFixed(5)}, ${r[3].toFixed(5)} ); if ( max( abs( q.x ), abs( q.y ) ) < 1. ) { vec4 n = texture2D( uNum, ${a} ); diffuseColor.rgb = mix( diffuseColor.rgb, n.rgb * ( .75 + .25 * diffuseColor.g / max( max( diffuseColor.r, diffuseColor.g ), .02 ) ), n.a ); } }`;
   return patch(new THREE.MeshStandardMaterial({ map, normalMap, roughness: 1, metalness: 0, side: THREE.DoubleSide, envMapIntensity: .8 }), u, 'kit', [['#include <skinning_vertex>', '#include <skinning_vertex>\n' + WOBBLE]], [
@@ -48,7 +48,7 @@ export function kitMaterial(map: THREE.Texture, normalMap: THREE.Texture, u: Pla
   ]);
 }
 export function hairMaterial(map: THREE.Texture, u: PlayerUniforms) {
-  return patch(new THREE.MeshStandardMaterial({ map, roughness: .62, metalness: 0, side: THREE.DoubleSide, alphaTest: .42, envMapIntensity: .55 }), u, 'hair', [], [
+  return patch(new THREE.MeshStandardMaterial({ map, roughness: .7, metalness: 0, side: THREE.DoubleSide, alphaTest: .42, envMapIntensity: .3 }), u, 'hair', [], [
     ['#include <alphatest_fragment>', `{ vec2 w = fwidth( vMapUv * vec2( 1024., 1365. ) ); float l = clamp( max( w.x, w.y ), 1., 8. ); diffuseColor.a = clamp( diffuseColor.a * ( 1. + ( l - 1. ) * .22 ), 0., 1. ); if ( diffuseColor.a < alphaTest ) discard; }`],
   ]);
 }
