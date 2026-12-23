@@ -173,7 +173,7 @@ export function createMenu(root: HTMLElement, app: IApp): IMenu {
   // ---------- parts
   function face(id: CharId, on: boolean, fn: (b: Element) => void) { const c = CHARS[id]; return h('button', { class: 'card face', title: c.powerName, 'aria-pressed': String(on), 'data-k': 'c' + id, css: { '--chi': c.color }, on: { click: (e: Event) => fn(e.currentTarget as Element) } }, ink('g-' + c.power), img(`char-${id}.webp`), h('div', { class: 'shade' }), c.name); }
   function slot(L: LobbyState, t: Team, i: number, p: LobbyPlayer | undefined, me: LobbyPlayer | undefined) {
-    const c = CHARS[p?.char ?? defaultChar(i)], mine = !!p && p.pid === me?.pid, av = h('div', { class: 'av' }, ink('g-' + c.power)); av.style.backgroundImage = `url(${asset(`char-${c.id}.webp`)})`;
+    const c = CHARS[p?.char ?? defaultChar(i)], mine = !!p && p.pid === me?.pid, av = h('div', { class: 'av' }, ink('g-' + c.power), img(`char-${c.id}.webp`));
     return h('button', { class: `card slot${p ? '' : ' bot'}${mine ? ' me' : ''}`, 'data-k': `s${t}${i}`, disabled: !!p && !mine, css: { '--chi': c.color }, on: { click: () => { if (!p) app.net.send({ t: 'pick', team: t, slot: i }); } } }, av, h('div', { class: 'nm' }, h('b', null, p ? p.name : 'Bot'), h('span', null, p ? `${POSITIONS[i]}, ${c.name}` : POSITIONS[i])), p ? h('span', { class: 'rdy' }, p.host ? 'Host' : p.ready ? 'Ready' : '') : h('span', { class: 'take' }, 'Take spot'));
   }
   function keyList(edit: boolean) {
