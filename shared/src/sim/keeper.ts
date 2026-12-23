@@ -8,7 +8,7 @@ import { bounceEv, predictBall, solveLob } from './ball';
 import { busy } from './movement';
 import { clamp, def, dirOf, giveChi, height, hyp, key, noise, rand, setAct, slowmo, smooth, wrap, type Ctx } from './util';
 
-export const KEEPER = { holdMax: 4, diveSpeed: 3.1, diveAgility: 2.0, reach: 0.22, standReach: 0.3, catchStand: 17, catchDive: 13.5, powerSave: { none: 1, dragon: 0.25, cyclone: 0.31, comet: 0.26, quake: 0.24, vortex: 0.21, palm: 0.24 } };
+export const KEEPER = { holdMax: 4, diveSpeed: 3.1, diveAgility: 2.0, reach: 0.22, standReach: 0.3, catchStand: 17, catchDive: 13.5, powerSave: { none: 1, dragon: 0.31, cyclone: 0.47, comet: 0.32, quake: 0.35, vortex: 0.18, palm: 0.27 } };
 const q: Vec3 = [0, 0, 0], a: Vec3 = [0, 0, 0], w: Vec3 = [0, 0, 0], v: Vec3 = [0, 0, 0];
 
 export const isHolding = (c: Ctx, p: PlayerState) => c.s.ball.owner === p.id && (p.act === 'hold' || p.act === 'catch' || p.act === 'throw');

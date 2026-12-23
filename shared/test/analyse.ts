@@ -1,11 +1,11 @@
-/** Headless bot matches: npx tsx shared/test/analyse.ts [matches=6] [seconds=240] [difficulty=1] */
+/** Headless bot matches: npx tsx shared/test/analyse.ts [matches=6] [seconds=240] [difficulty=1] [first seed=0] */
 import { BotBrain, CHARS, Match, isLive, type Difficulty, type SimEvent } from '../src/index';
 import { sane, setup } from './util';
-const N = +(process.argv[2] ?? 6), DUR = +(process.argv[3] ?? 240), DIFF = +(process.argv[4] ?? 1) as Difficulty;
+const N = +(process.argv[2] ?? 6), DUR = +(process.argv[3] ?? 240), DIFF = +(process.argv[4] ?? 1) as Difficulty, SEED = +(process.argv[5] ?? 0);
 const c: Record<string, number> = {}, add = (k: string, n = 1) => c[k] = (c[k] ?? 0) + n, pow: Record<string, { n: number; g: number; s: number; spoiled: number }> = {}, speeds: number[] = [];
 let live = 0, scores: string[] = [], ms = 0, ticks = 0, slowT = 0;
 for (let k = 0; k < N; k++) {
-  const m = new Match(setup({ seed: 100 + k * 17, duration: DUR, difficulty: DIFF })), ai = new BotBrain(k + 1, DIFF), ins: any[] = [], ids = [...Array(10).keys()]; let lastPow: { kind: string; team: number; t: number } | null = null, shotBy = -1, shotTick = -999, last = -1, passFrom = -1;
+  const m = new Match(setup({ seed: 100 + (k + SEED) * 17, duration: DUR, difficulty: DIFF })), ai = new BotBrain(k + SEED + 1, DIFF), ins: any[] = [], ids = [...Array(10).keys()]; let lastPow: { kind: string; team: number; t: number } | null = null, shotBy = -1, shotTick = -999, last = -1, passFrom = -1;
   for (let i = 0; i < 60 * (DUR * 2 + 200) && m.state.phase !== 'end'; i++) {
     ai.think(m.state, ids, ins); const ev: SimEvent[] = m.step(ins); ticks++; const s = m.state, b = s.ball; const bad = sane(s); if (bad) { console.log('BAD', bad); process.exit(1); }
     if (isLive(s)) { live++; if (s.slow < 0.9) slowT++; if (b.owner >= 0) { add(s.players[b.owner].team ? 'owned1' : 'owned0'); if (b.owner !== last) { add('possessions'); if (passFrom >= 0) { if (passFrom !== b.owner && s.players[passFrom].team === s.players[b.owner].team) add('passOK'); passFrom = -1; } } last = b.owner; } for (const p of s.players) if (p.act === 'knockdown' || p.act === 'getup') add('floorTicks'); }

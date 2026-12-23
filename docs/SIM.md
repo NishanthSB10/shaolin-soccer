@@ -36,4 +36,15 @@ Defence costs 60, instant: dash .42 s · leap ≤ 1 s · iron stance 1.5 s · ti
 
 ## Tunables
 `MOVE`, `DRIBBLE`, `KICK`, `KEEPER`, `SHOT`, `PALM`, `POWER_COST`, `TUNE_BALL`, `FLOW`; chi rewards are the `giveChi` calls.
-`npx tsx --test shared/test/*.test.ts` tests; `npx tsx shared/test/analyse.ts [matches] [seconds] [difficulty]` plays bot matches and prints shots, saves, possession and power conversion.
+`npx tsx --test shared/test/*.test.ts` tests; `npx tsx shared/test/analyse.ts [matches] [seconds] [difficulty] [first seed]` plays bot matches and prints shots, saves, possession and power conversion.
+
+## Measured (72 bot matches of 240 s, seeds from 1000)
+| difficulty | goals / match | shots (on target) | power shots scored |
+|---|---|---|---|
+| 0 | 6.6 | 11.9 (6.2) | 96/155 = 62 % |
+| 1 | 6.3 | 13.1 (6.4) | 72/135 = 53 % |
+| 2 | 3.3 | 15.9 (7.3) | 31/73 = 42 % |
+
+A power counts as scored if its team scores within 3 s. Overall 55 %: dragon 55, cyclone 48, comet 53, quake 57, vortex 64 (Mountain Palm shots do not occur: only keepers play that character by default).
+Balance knob: `KEEPER.powerSave`. It depends on the bot keeper, so rerun the analyser after bot changes.
+Feel: jog 5.6-6.0 m/s, 95 % of it in 0.2 s; sprint 8.4-9.5 m/s in 0.33-0.37 s; U-turn at sprint 0.37-0.42 s; 90 degree cut 0.17-0.18 s; ball follows a 90 degree look in 0.13 s; sprint dribble distance 1.0-1.4 m.
