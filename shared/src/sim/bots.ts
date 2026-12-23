@@ -11,8 +11,8 @@ import { keeperThink } from './botsKeeper';
 
 const isLive = (s: MatchState) => s.phase === 'play' || s.phase === 'golden';
 const PERMS = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
-export const RISK = { pass: 0.2, lob: 0.2, run: 0.1 };
-export const SHOOT = { w: 1.6, b: 0.06, min: 0.08 };
+export const RISK = { pass: 0.35, lob: 0.35, run: 0.2 };
+export const SHOOT = { w: 1.35, b: 0.09, min: 0.07 };
 const shot: ShotPlan = { y: 0, z: 0, p: 0 };
 
 export class BotBrain {
@@ -62,10 +62,10 @@ export class BotBrain {
     if (!this.levels) this.lv[team] = LEVELS[P.humans && !this.plans[1 - team].humans ? Math.max(1, this.difficulty) : this.difficulty];
     let usE = 9, themE = 9; for (let i = 0; i < NUM_PLAYERS; i++) if ((i < 5 ? 0 : 1) === team) usE = Math.min(usE, v.eta[i]); else themE = Math.min(themE, v.eta[i]);
     const holder = b.owner >= 0 ? b.owner : b.passTo, ours = holder >= 0 ? s.players[holder].team === team : usE < themE + (P.attack ? 0.15 : -0.15);
-    if (ours !== P.attack) { P.attack = ours; P.since = s.tick; }
+    P.loose = holder < 0; if (ours !== P.attack) { P.attack = ours; P.since = s.tick; }
     // --- who goes for the ball
     let best = -1, bc = 99; const own = b.owner >= 0 && s.players[b.owner].team === team;
-    if (own) best = b.owner; else if (b.passTo >= 0 && s.players[b.passTo].team === team && v.eta[b.passTo] < 1.9) best = b.passTo;
+    if (own) best = b.owner; else if (b.passTo >= 0 && s.players[b.passTo].team === team && v.eta[b.passTo] < 3.2) best = b.passTo;
     else {
       const carrier = b.owner >= 0 ? s.players[b.owner] : undefined;
       for (let i = base + 1; i < base + 5; i++) {
@@ -82,7 +82,7 @@ export class BotBrain {
     // --- the other three share the jobs of the moment
     let n = 0; for (let i = base; i < base + 5; i++) { job[i] = -1; if (i > base && i !== best && n < 3) free[n++] = i; }
     if (n < 3) return;
-    if (P.attack) for (let j = 0; j < 3; j++) { this.spot(s, team, j, best); cx[j] = SX; cz[j] = SZ; code[j] = j; }
+    if (P.attack || P.loose) for (let j = 0; j < 3; j++) { this.spot(s, team, j, best); cx[j] = SX; cz[j] = SZ; code[j] = j; }
     else {
       const bx = b.p[0], bz = b.p[2], gx = -d * HALF_L, gl = dist(bx, bz, gx, 0) || 1, k = Math.min(0.55, 5.5 / gl); cx[0] = bx + (gx - bx) * k; cz[0] = bz - bz * k; code[0] = 0;
       let m1 = -1, m2 = -1, d1 = -9, d2 = -9; // the two men who would hurt most
@@ -100,6 +100,7 @@ export class BotBrain {
   private spot(s: MatchState, team: Team, j: number, carrier: number): void {
     const d = dirOf(team), c = carrier >= 0 ? s.players[carrier] : undefined, b = s.ball, bu = d * (c ? c.p[0] : b.p[0]), bw = c ? c.p[2] : b.p[2], T = this.plans[team], side = bw > 6 ? -1 : bw < -6 ? 1 : T.side; T.side = side; let u: number, w: number;
     if (j === 0) { u = clamp(bu - 11, -23, 8); w = bw * 0.35 + side * 2; }
+    else if (T.loose) { u = clamp(bu + (T.attack ? 4 : -4), -22, 24); w = clamp(bw * 0.5 + (j === 1 ? side : -side) * 12, -17, 17); }
     else if (j === 1) { u = clamp(bu + (bu > 14 ? -4 : 6), -18, 25); w = bu > 14 ? bw * 0.2 : clamp(bw + side * 13, -18.5, 18.5); }
     else { let last = -99; for (let i = 1; i < 5; i++) last = Math.max(last, d * s.players[(team ? 0 : 5) + i].p[0]); u = clamp(Math.max(bu + 14, last - 1), -6, 28.5); w = bu > 16 ? side * 3.5 : clamp(bw * -0.2 + side * 11, -16, 16); }
     SX = u * d; SZ = w;
@@ -115,7 +116,7 @@ export class BotBrain {
     if (m.act !== Do.None && (p.act === 'move' || p.act === 'trap')) m.act = Do.None;
     if (this.aerial(s, p, m, L)) return;
     if (P.chaser === p.id && m.blind <= 0) this.hunt(s, p, m, L, dt, d);
-    else if (m.nextT <= 0) { m.nextT = 0.13 + 0.05 * this.rnd(); if (P.attack) this.support(s, p, m, L, P, d); else this.defend(s, p, m, L, P, d); }
+    else if (m.nextT <= 0) { m.nextT = 0.13 + 0.05 * this.rnd(); if (P.attack || P.loose) this.support(s, p, m, L, P, d); else this.defend(s, p, m, L, P, d); }
     if (P.chaser !== p.id) { this.watch(s, m); if (P.attack && b.owner >= 0 && p.call <= 0 && m.nextT > 0.12 && this.rnd() < 0.004) this.maybeCall(s, p, m, d); }
     this.guardPower(s, p, m, d);
   }
@@ -240,14 +241,20 @@ export class BotBrain {
       if (i === p.id || i === m.banned) continue; const o = s.players[i]; if (o.stun > 0.2 || o.act === 'knockdown') continue; const D0 = dist(o.p[0], o.p[2], p.p[0], p.p[2]); if (D0 < 3.5 || D0 > 38 || (i % 5 === 0 && press > 3)) continue;
       const T = Math.min(1.5, rollTime(D0, passSpeed(D0))), x = clamp(o.p[0] + o.v[0] * T, -33, 33), z = clamp(o.p[2] + o.v[2] * T, -21, 21), D = dist(x, z, p.p[0], p.p[2]), open = space(s, p.team, x, z, T * 0.6), val = worth(d * x, z), lost = worth(-d * (p.p[0] + x) / 2, (p.p[2] + z) / 2), human = !o.bot;
       let bonus = (human ? 0.02 + val * 0.45 : 0) + (o.call > 0 ? (human ? 0.12 : 0.012) : 0) + (this.passer === i && s.tick - this.passerT < 150 && !human ? -0.012 : 0); if (human && u > 4 && d * x > d * p.p[0] - 3) bonus += 0.02; if (press < 2.2) bonus += 0.012; if (i % 5 === 0) bonus -= 0.03;
-      const op = clamp(0.35 + open * 0.16, 0.35, 1), g = lane(s, p.team, p.p[0], p.p[2], x, z, passSpeed(D) * 0.92) * 0.97, vg = (g * val * op - (1 - g) * lost * RISK.pass + bonus * (0.3 + 0.7 * g)) * fuzz();
+      const shut = this.shut(s, p, x, z), op = clamp(0.35 + open * 0.16, 0.35, 1), g = shut * lane(s, p.team, p.p[0], p.p[2], x, z, passSpeed(D) * 0.92) * 0.97, vg = (g * val * op - (1 - g) * lost * RISK.pass + bonus * (0.3 + 0.7 * g)) * fuzz();
       if (vg > best && g > 0.3) { best = vg; act = Do.Pass; mate = i; }
-      if (D > 9 && open > 2) { const cross = u > 14 && Math.abs(w) > 7 && d * x > 20, l = clamp(0.7 - D * 0.012 + def.control * 0.08, 0.25, 0.7) * (open > 4 ? 1 : 0.6), vl = (l * val * op * (cross ? 1.25 : 0.86) - (1 - l) * lost * RISK.lob + bonus * 0.6) * fuzz(); if (vl > best) { best = vl; act = Do.Lob; mate = i; } }
+      if (D > 9 && open > 2) { const cross = u > 14 && Math.abs(w) > 7 && d * x > 20, l = clamp(0.5 - D * 0.008 + def.control * 0.08, 0.2, 0.5) * (open > 4 ? 1 : 0.6) * shut * shut, vl = (l * val * op * (cross ? 1.25 : 0.86) - (1 - l) * lost * RISK.lob + bonus * 0.6) * fuzz(); if (vl > best) { best = vl; act = Do.Lob; mate = i; } }
     }
     if (act === Do.Dribble && u < -20 && press < 1.7 && m.since > 0.4) { act = Do.Clear; ax = d * 12; az = w > 0 ? 15 : -15; }
     if (act === Do.Dribble && m.since > 7) { act = u > 6 ? Do.Shoot : Do.Clear; ax = act === Do.Shoot ? d * HALF_L : d * 14; ay = 0.5; az = act === Do.Shoot ? 0 : w > 0 ? -8 : 8; want = 0.7; }
     void here; if (act !== m.act) m.actT = 0; m.act = act; if (act === Do.Dribble) return;
     m.pressed = false; m.mate = mate; m.ax = ax; m.ay = ay; m.az = az; m.want = want; if (act === Do.Shoot || act === Do.Power) { this.fuzz(m, L); m.curl = this.bend(s, p, m, d); }
+  }
+  /** Is somebody standing right in front of the kick? 1 free .. 0.25 shut */
+  private shut(s: MatchState, p: PlayerState, x: number, z: number): number {
+    const dx = x - p.p[0], dz = z - p.p[2], l = Math.sqrt(dx * dx + dz * dz) || 1, base = p.team ? 0 : 5; let k = 1;
+    for (let i = base; i < base + 5; i++) { const o = s.players[i], rx = o.p[0] - p.p[0], rz = o.p[2] - p.p[2], a = (rx * dx + rz * dz) / l; if (a > 0 && a < 3.2 && Math.abs(rz * dx - rx * dz) / l < 0.45 + a * 0.22) k = 0.25; }
+    return k;
   }
   /** Human aiming error, once per strike. */
   private fuzz(m: Mind, L: Level): void { m.errY = this.gauss() * L.aim * 1.6; m.errP = this.gauss() * L.aim * 0.7; }
@@ -273,6 +280,7 @@ export class BotBrain {
     const o = s.players[m.mate], lob = m.act === Do.Lob; if (!o || m.actT > 0.95) { m.banned = m.mate; m.act = Do.None; m.nextT = 0; return; }
     m.lx = o.p[0] + o.v[0] * 0.15; m.lz = o.p[2] + o.v[2] * 0.15; m.ly = lob ? 2.2 : 1.1; this.go(m, p.p[0] + p.v[0], p.p[2] + p.v[2], 0.55, 0.3);
     if (m.pressed) { if (m.actT > 0.5) m.act = Do.None; return; }
+    if (lob && this.shut(s, p, m.lx, m.lz) < 1) { m.banned = m.mate; m.act = Do.None; m.nextT = 0; return; }
     if (this.facing(p, m, 0.22) && passTarget(s, p.id, p.yaw, lob) === m.mate) { m.inp.btn |= lob ? BTN.LOB : BTN.PASS; m.pressed = true; m.actT = 0.2; }
     else if (m.actT > 0.55 && this.facing(p, m, 0.1)) { m.banned = m.mate; m.act = Do.None; m.nextT = 0; } // somebody else stands in the line of sight
   }

@@ -19,9 +19,9 @@ export interface Level {
   touch: number;      // seconds he likes to have before the next pass
 }
 export const LEVELS: Level[] = [
-  { react: 0.42, turn: 5.5, spring: 8, aim: 0.055, noise: 0.4, aggr: 0.2, kreact: 0.34, kread: 0.72, skill: 0.12, pace: 0.55, power: 0.45, guard: 0.05, touch: 0.6 },
-  { react: 0.25, turn: 8, spring: 11, aim: 0.026, noise: 0.18, aggr: 0.5, kreact: 0.22, kread: 0.88, skill: 0.45, pace: 0.8, power: 0.65, guard: 0.1, touch: 0.3 },
-  { react: 0.13, turn: 11, spring: 14, aim: 0.01, noise: 0.06, aggr: 0.95, kreact: 0.14, kread: 0.97, skill: 0.75, pace: 1, power: 0.85, guard: 0.18, touch: 0.15 },
+  { react: 0.42, turn: 5.5, spring: 8, aim: 0.042, noise: 0.4, aggr: 0.2, kreact: 0.34, kread: 0.72, skill: 0.12, pace: 0.55, power: 0.45, guard: 0.05, touch: 0.6 },
+  { react: 0.25, turn: 8, spring: 11, aim: 0.017, noise: 0.18, aggr: 0.5, kreact: 0.25, kread: 0.88, skill: 0.45, pace: 0.8, power: 0.65, guard: 0.1, touch: 0.3 },
+  { react: 0.13, turn: 11, spring: 14, aim: 0.007, noise: 0.06, aggr: 0.95, kreact: 0.14, kread: 0.97, skill: 0.75, pace: 1, power: 0.85, guard: 0.18, touch: 0.15 },
 ];
 
 export const enum Do { None, Dribble, Pass, Lob, Shoot, Power, Clear }
@@ -42,7 +42,7 @@ export class Mind {
 
 export class TeamPlan {
   chaser = -1;            // the one who goes for the ball / presses
-  attack = false; since = 0; side = 1;
+  attack = false; since = 0; side = 1; loose = false;   // loose: nobody has it, spread out and be ready for either
   job = new Int8Array(NUM_PLAYERS).fill(-1);      // per player id: attack 0 safety, 1 support, 2 runner; defence 0 cover, 3 + opponent id = mark him
   humans = 0; idleHuman = 0;
 }
@@ -91,7 +91,8 @@ export const dirOf = (t: Team) => (t ? -1 : 1);
 /** How promising it is to have the ball at (u, w): roughly the chance that something comes of it. */
 export function worth(u: number, w: number): number {
   const du = HALF_L - u, d = Math.sqrt(du * du + w * w), a = du / Math.max(0.5, d); // a: 1 straight in front, 0 on the goal line
-  return 0.01 + 0.15 * (u + HALF_L) / (2 * HALF_L) + 0.36 * Math.exp(-d / 10) * (0.35 + 0.65 * a);
+  const g = (u + HALF_L) / (2 * HALF_L);
+  return 0.01 + 0.15 * g * (1 - 0.5 * g * Math.abs(w) / HALF_W) + 0.42 * Math.exp(-d / 11) * (0.15 + 0.85 * a);
 }
 /** Distance from the nearest opponent of `team` to a point. */
 export function space(s: MatchState, team: Team, x: number, z: number, ahead = 0): number {
@@ -109,6 +110,12 @@ export function lane(s: MatchState, team: Team, ax: number, az: number, bx: numb
   }
   return p;
 }
+/** Chance that a struck ball gets past the bodies in front of the goal. */
+function open(s: MatchState, team: Team, ax: number, az: number, bx: number, bz: number): number {
+  const dx = bx - ax, dz = bz - az, L = Math.sqrt(dx * dx + dz * dz) || 1, fx = dx / L, fz = dz / L, base = team ? 0 : 5; let p = 1;
+  for (let i = base + 1; i < base + 5; i++) { const o = s.players[i], rx = o.p[0] - ax, rz = o.p[2] - az, t = rx * fx + rz * fz; if (t < 0.3 || t > L || o.p[1] > 1.2) continue; const side = Math.abs(rz * fx - rx * fz) - Math.max(0, t - 6) * 0.03; if (side < 1) p *= side < 0.35 ? 0.3 : 0.3 + 0.7 * (side - 0.35) / 0.65; }
+  return p;
+}
 export interface ShotPlan { y: number; z: number; p: number }
 /** Best spot in the goal from (x, z), and the odds: does the ball beat the keeper's dive, is the way free, is it close enough. */
 export function planShot(s: MatchState, me: PlayerState, x: number, z: number, speed: number, out: ShotPlan): number {
@@ -116,7 +123,7 @@ export function planShot(s: MatchState, me: PlayerState, x: number, z: number, s
   for (let c = 0; c < 6; c++) {
     const tz = (c % 2 ? 1 : -1) * (c < 4 ? 2.75 : 1.5), ty = c < 2 ? 0.35 : c < 4 ? 1.95 : 0.4, D = Math.sqrt(du * du + (tz - z) ** 2), T = D / (speed * 0.93);
     const f = clamp(Math.abs(k.p[0] - x) / du, 0, 1), zk = z + (tz - z) * f, off = Math.abs(zk - (k.p[2] + k.v[2] * 0.15)) * Math.min(1, du / D + 0.15), tk = T * f, cover = 0.75 + Math.max(0, tk - 0.36) * 5.6 + (ty > 1.5 ? -0.2 : 0);
-    const save = Math.abs(k.p[0] - gx) > 14 || k.stun > 0.3 ? 0.05 : clamp(0.58 + (cover - off) * 0.5, 0.12, 0.95), hit = clamp(1.12 - D * (ty > 1.5 ? 0.034 : 0.024), 0.2, 0.97), free = lane(s, me.team, x, z, gx, tz, 40, true);
+    const save = Math.abs(k.p[0] - gx) > 14 || k.stun > 0.3 ? 0.05 : clamp(0.58 + (cover - off) * 0.5, 0.12, 0.95), hit = clamp(1.12 - D * (ty > 1.5 ? 0.034 : 0.024), 0.2, 0.97), free = open(s, me.team, x, z, gx, tz);
     const p = 0.85 * (1 - save) * hit * free * (0.35 + 0.65 * du / D); if (p > out.p) { out.p = p; out.y = ty; out.z = tz; }
   }
   return out.p;

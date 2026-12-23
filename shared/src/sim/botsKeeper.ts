@@ -18,13 +18,13 @@ export function keeperThink(B: BotBrain, s: MatchState, p: PlayerState, m: Mind,
   // --- a shot is coming
   const sp = Math.sqrt(b.v[0] * b.v[0] + b.v[2] * b.v[2]), own = b.lastTouch >= 0 && s.players[b.lastTouch].team === p.team && b.lastTouch !== p.id && sp < 12, pow = b.power !== 'none' && b.powerBy >= 0 && s.players[b.powerBy].team !== p.team;
   if (b.owner < 0 && !own && sp > 8 && ((v.goalT < 1.6 && v.goalSide === -d && inMouth(v.goalZ, v.goalY, 0.7)) || (pow && b.v[0] * d < -8))) {
-    if (m.kickTick !== b.lastTouch * 100000 + (b.shotBy + 1) * 1000 + (pow ? 1 : 0)) { m.kickTick = b.lastTouch * 100000 + (b.shotBy + 1) * 1000 + (pow ? 1 : 0); m.kReact = L.kreact * (0.8 + 0.6 * B.rnd()) + (B.rnd() > L.kread ? 0.16 : 0) - (theirs ? 0 : 0); m.guard = B.rnd() < 0.35 + L.guard; }
+    if (m.kickTick !== b.lastTouch * 100000 + (b.shotBy + 1) * 1000 + (pow ? 1 : 0)) { m.kickTick = b.lastTouch * 100000 + (b.shotBy + 1) * 1000 + (pow ? 1 : 0); m.kReact = L.kreact * (0.8 + 0.6 * B.rnd()) * (pow ? 0.35 : 1) + (B.rnd() > L.kread ? 0.16 : 0); /* a chi shot announces itself */ m.guard = B.rnd() < 0.35 + L.guard; }
     m.kReact -= dt; if (m.kReact > 0) { m.still = true; return; }
     // where it passes him
     const f = clamp((b.p[0] - p.p[0]) / ((b.p[0] - gx) || 1), 0, 1), z = pow ? b.p[2] + (b.aim[2] - b.p[2]) * f : b.p[2] + (v.goalZ - b.p[2]) * f, T = Math.abs(b.p[0] - p.p[0]) / Math.max(5, Math.abs(b.v[0])), off = z - p.p[2], reach = Math.abs(off), i = clamp(Math.round(T / STEP), 0, 20), h = v.y[i];
     if (pow && p.chi >= 60 && CHARS[p.char].power === 'palm' && m.guard && T < 0.5 && T > 0.07 && reach < 2.1) { m.inp.btn |= BTN.POWER; m.guard = false; return; }
     B.go(m, p.p[0], z, 0.6, 0.08); if (reach < 0.35 && h < 1.9 && !pow) return;                                       // straight at him: be there, hands do the rest
-    const need = Math.max(0, reach - 0.75) / 6.8 + 0.1; if (p.skillCd <= 0 && inBox && (T < need + 0.1 || (T < 0.42 && reach > 0.8) || (pow && T < 0.4))) { m.inp.btn |= BTN.TACKLE; m.still = true; }
+    const need = Math.max(0, reach - 0.75) / 6.8 + 0.1; if (p.skillCd <= 0 && inBox && (T < need + 0.1 || (T < 0.42 && reach > 0.8) || (pow && T < 0.45))) { m.inp.btn |= BTN.TACKLE; m.still = true; }
     return;
   }
   m.kickTick = -1;
@@ -36,8 +36,12 @@ export function keeperThink(B: BotBrain, s: MatchState, p: PlayerState, m: Mind,
   if (theirs && theirs.immune <= 0 && inBox) { const bd = dist(b.p[0], b.p[2], p.p[0], p.p[2]); if (bd < 2.3 && p.skillCd <= 0 && m.tackleT <= 0) { m.tackleT = 0.3 + 0.5 * B.rnd(); if (B.rnd() < 0.45 + 0.4 * L.aggr) { m.inp.btn |= BTN.TACKLE; m.still = true; return; } } }
   // --- stand on the line from the ball to the goal, further out when it is far away or he is through alone
   let out = clamp(0.7 + (D - 12) * 0.13, 0.7, bu > 0 ? 7 : 3.6); if (theirs && D < 17) { let cover = 0; for (let i = 1; i < 5; i++) { const o = s.players[p.team * 5 + i]; if (d * o.p[0] < bu - 0.5 && Math.abs(o.p[2] - b.p[2] * 0.7) < 5) cover++; } if (!cover) out = clamp(D * 0.33, 1.2, 4.8); }
-  const k = out / Math.max(out, D), tx = gx + (b.p[0] - gx) * k, tz = clamp(b.p[2] * k * 1.05, -2.9, 2.9), set = theirs && theirs.act === 'charge' && D < 24, G = dist(tx, tz, p.p[0], p.p[2]);
-  B.go(m, tx, tz, G > 6 ? 1 : 0.45, set ? 0.35 : 0.22); if (set && G < 0.8 && L.kread > 0.8) m.still = true;                       // feet still when he pulls the trigger
+  // reads the shooter's body: leans towards where he is looking while he winds up
+  const wind = theirs && (theirs.act === 'powerup' || theirs.act === 'power'), read = !theirs ? 0 : wind ? 0.75 * L.kread : theirs.act === 'charge' && D < 24 ? 0.3 * L.kread : 0, face = theirs ? Math.sin(theirs.yaw) * -d : 0; if (wind) out = Math.min(out, 1.6);
+  const k = out / Math.max(out, D), tx = gx + (b.p[0] - gx) * k; let tz = clamp(b.p[2] * k * 1.05, -2.9, 2.9);
+  if (read && face > 0.3) { const at = clamp(theirs!.p[2] + Math.cos(theirs!.yaw) * Math.abs(theirs!.p[0] - tx) / face, -2.8, 2.8); tz += (at - tz) * read; }
+  const set = theirs && theirs.act === 'charge' && D < 24, G = dist(tx, tz, p.p[0], p.p[2]);
+  B.go(m, tx, tz, G > 6 ? 1 : 0.45, set ? 0.35 : 0.22); if (set && G < 0.5 && L.kread > 0.8) m.still = true;                       // feet still when he pulls the trigger
 }
 
 /** Ball in hand: take a breath, find somebody, send it. */
