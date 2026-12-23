@@ -20,13 +20,21 @@ def cyl_uv(v, q, a, b, back, rect, vr=None):
     d = nrm(b - a); z = nrm(np.array(back, float) - d * (np.array(back, float) @ d)); x = np.cross(d, z); r = v - a; ang = np.arctan2(r @ x, r @ z); h = r @ d; u = ang / (2 * np.pi) % 1; cu = u[q].copy(); c = cu.max(1) - cu.min(1) > .5; cu[c] = np.where(cu[c] < .5, cu[c] + 1, cu[c]); hv = h[q]
     lo, hi = (h.min(), h.max()) if vr is None else vr; x0, y0, x1, y1 = rect; p = .003; U = np.stack([x0 + p + cu * (x1 - x0 - 2 * p) / 1.0, y1 - p - (hv - lo) / (hi - lo) * (y1 - y0 - 2 * p)], -1).reshape(-1, 2); U[:, 0] = np.minimum(U[:, 0], x1 + (x1 - x0) * .1)
     k = np.concatenate([q.reshape(-1, 1), np.round(U * 1e6).astype(np.int64)], 1); un, inv = np.unique(k, axis=0, return_inverse=True); return un[:, 0], inv.ravel().reshape(q.shape), un[:, 1:] / 1e6
+def tidy(V, Q, w):
+    """straighten the hems: the simulated edge keeps its waves but loses curls"""
+    L = loops(Q); V = V.copy(); allb = np.concatenate(L)
+    for l in L:
+        P = V[l]; 
+        for _ in range(14): P = P * .5 + (np.roll(P, 1, 0) + np.roll(P, -1, 0)) * .25
+        V[l] = P
+    d = cKDTree(V[allb]).query(V)[0]; m = np.clip(1.3 - d / w, 0, 1); m[allb] = 0; return smooth(V, Q, 40, .6, m)
 def main():
     z = np.load(f'{WORK}/cloth.npz'); body = z['body']; jn = joints(body); Bm = base(); bq = Bm['f'][Bm['g'] == 'body']; W = base_weights(); O = Out(); hn = np.zeros((AT, AT, 3), np.float32); hm = np.zeros((AT, AT), bool); info = {}
     def bake(uv_hi, t, v):
         nonlocal hn, hm; a, m = raster_uv(uv_hi, t, normals(v, t)); hn[m] = a[m]; hm |= m
     # ---- jersey ----
     for nm in ('shirt', 'shorts'):
-        q1, v1, V2, Q2 = z[nm + '_q1'], z[nm + '_v1'], z[nm + '_v'], z[nm + '_q']; v0 = smooth(z[nm + '_v0'][:len(v1)], q1, 4); q0n = len(q1); fc = v0[q1].mean(1); n0 = normals(v0, tris(q1)); fn = nrm(n0[q1].mean(1)); lab = np.where(fn[:, 2] > 0, 0, 1)
+        q1, v1, V2, Q2 = z[nm + '_q1'], z[nm + '_v1'], z[nm + '_v'], z[nm + '_q']; V2 = tidy(V2, Q2, .030 if nm == 'shorts' else .016); v1 = V2[:len(v1)].copy(); v0 = smooth(z[nm + '_v0'][:len(v1)], q1, 4); q0n = len(q1); fc = v0[q1].mean(1); n0 = normals(v0, tris(q1)); fn = nrm(n0[q1].mean(1)); lab = np.where(fn[:, 2] > 0, 0, 1)
         if nm == 'shirt':
             for k, (sd, sg) in enumerate((('L', 1), ('R', -1))):
                 a, b = jn[f'upperarm01.{sd}____head'], jn[f'lowerarm01.{sd}____head']; d = nrm(b - a); lab[(((fc - a) @ d) > .035) & (fc[:, 0] * sg > a[0] * sg)] = 2 + k
@@ -101,6 +109,8 @@ def main():
     tm, _ = raster_uv(uv, t, nrm(T)); nn = nrm(ln.astype(np.float64)); hh = nrm(hn.astype(np.float64)); tm = nrm(tm - nn * (tm * nn).sum(-1, keepdims=True)); hd = np.sign(np.einsum('ijk,ijk->ij', np.cross(nn, tm), nn) * 0 + 1); bt = np.cross(nn, tm); 
     flip, _ = raster_uv(uv, t, np.repeat((np.zeros(len(v)))[:, None], 3, 1)); fs = np.sign(det); fv = np.zeros(len(v)); np.add.at(fv, t[:, 0], fs); fm, _ = raster_uv(uv, t, np.repeat(np.sign(fv)[:, None], 3, 1)); bt = bt * np.sign(fm[..., :1] + 1e-9)
     ts = np.stack([(hh * tm).sum(-1), (hh * bt).sum(-1), (hh * nn).sum(-1)], -1); ok = lm & hm; ts[~ok] = [0, 0, 1]; ts = nrm(ts); ts[ts[..., 2] < .2] = [0, 0, 1]
-    np.savez_compressed(f'{WORK}/kit.npz', body=body, v=v, t=t, uv=uv, part=part, n=nw, ts=ts.astype(np.float16), pos=dilate(pos, lm, 6).astype(np.float32), pid=np.round(pid[..., 0]).astype(np.int8), sole=lowy); print('kit', len(v), 'verts', len(t), 'tris', {k: int((part[t[:, 0], 0] == k).sum()) for k in range(8)}, info)
+    top = {nm: max(loops(z[nm + '_q1']), key=lambda x: z[nm + '_v1'][x][:, 1].mean() - abs(z[nm + '_v1'][x][:, 0].mean()) * 3) for nm in ('shirt', 'shorts')}; bot = {nm: [l for l in loops(z[nm + '_q1']) if set(l) != set(top[nm])] for nm in top}; hems = {}
+    for nm in top: vv = tidy(z[nm + '_v'], z[nm + '_q'], .03 if nm == 'shorts' else .016); hems[nm + '_top'] = vv[top[nm]]; hems[nm + '_bot'] = np.concatenate([vv[l] for l in bot[nm] if abs(vv[l][:, 0].mean()) < .15 or nm == 'shorts']); hems[nm + '_slv'] = np.concatenate([vv[l] for l in bot[nm] if abs(vv[l][:, 0].mean()) >= .15] or [np.zeros((1, 3))])
+    np.savez_compressed(f'{WORK}/kit.npz', **hems, body=body, v=v, t=t, uv=uv, part=part, n=nw, ts=ts.astype(np.float16), pos=dilate(pos, lm, 6).astype(np.float32), pid=np.round(pid[..., 0]).astype(np.int8), sole=lowy); print('kit', len(v), 'verts', len(t), 'tris', {k: int((part[t[:, 0], 0] == k).sum()) for k in range(8)}, info)
     cv2.imwrite(f'{WORK}/kit_ts.png', (ts[..., ::-1] * .5 + .5) * 255)
 if __name__ == '__main__': main()
