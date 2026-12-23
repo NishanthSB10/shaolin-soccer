@@ -69,3 +69,13 @@ test('lobby rules, chat spam, hostile input', async () => {
     clearInterval((A as unknown as { pinger: NodeJS.Timeout }).pinger);
   } finally { A.leave(); B.leave(); await srv.close(); }
 });
+
+test('hidden tab: a bot plays on, the player gets the body back at once', async () => {
+  const srv = await startServer({ port: 0, quiet: true, host: '127.0.0.1' }), net = new NetClient(`ws://127.0.0.1:${srv.port}`, { store: null }); let go = true, frames = 0;
+  const t = setInterval(() => { if (go && net.match) { net.match.advance(1 / 60, i => { i.mz = 1; }); frames++; } }, 1000 / 60);
+  try {
+    await net.create('Tab'); net.send({ t: 'start' }); await until(() => !!net.match?.live, 5000, 'match'); const room = [...srv.rooms.values()][0], me = net.match!.me, st = room.match!.state; await sleep(300); assert.equal(st.players[me].bot, false);
+    go = false; await until(() => st.players[me].bot, 8000, 'bot for the hidden tab'); assert.equal(net.status, 'match'); await sleep(500);
+    go = true; await until(() => !st.players[me].bot, 1500, 'body back'); await sleep(700); assert.ok(st.tick - net.match!.confirmed.tick < 6 && net.match!.cur.tick >= st.tick, 'in sync again'); assert.equal(net.match!.stats.stalled, false); assert.ok(frames > 0);
+  } finally { clearInterval(t); net.leave(); await srv.close(); }
+});

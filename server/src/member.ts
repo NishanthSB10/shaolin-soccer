@@ -17,7 +17,7 @@ export class Member {
   ws: WebSocket | null = null; room: Room | null = null;
   team: Team = 0; slot = 3; char: CharId = 0; pickedChar = false; ready = false; host = false; ping = 0;
   /** in the running match: which body, and whether the client has finished loading */
-  body = -1; loaded = false;
+  body = -1; loaded = false; afk = false;
   dropTimer: NodeJS.Timeout | null = null; hostTimer: NodeJS.Timeout | null = null;
   chatTimes: number[] = []; mutedUntil = 0;
   jsonBucket = new Bucket(30, 12); inBucket = new Bucket(150, 90); overflow = 0;

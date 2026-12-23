@@ -60,7 +60,7 @@ export class Room {
   /** The client finished loading: it takes over its body now. */
   onLoaded(m: Member): void {
     if (!this.match || m.body < 0 || m.loaded) return;
-    m.loaded = true; m.resetInputs(this.match.state.players[m.body].yaw);
+    m.loaded = true; m.afk = false; m.resetInputs(this.match.state.players[m.body].yaw);
     this.driver[m.body] = m; this.setBot(m.body, false);
   }
 
@@ -150,7 +150,7 @@ export class Room {
       for (let i = 0; i < NUM_PLAYERS; i++) {
         const m = this.driver[i]; if (!m) continue;
         this.inputs[i] = m.take(match.state.tick + 1);
-        if (m.silent > AFK_TICKS && !match.state.players[i].bot) { m.loaded = false; this.setBot(i, true); } // tab hidden: a bot plays on until inputs return
+        if (m.silent > AFK_TICKS && !match.state.players[i].bot) { m.loaded = false; m.afk = true; this.setBot(i, true); } // tab hidden: a bot plays on until inputs return
       }
       const ev = match.step(this.inputs);
       for (let k = 0; k < ev.length; k++) if (ev[k].t !== 'step') this.evs.push(ev[k]); // footsteps are predicted locally
@@ -172,7 +172,7 @@ export class Room {
 
   onInput(m: Member, b: Uint8Array): boolean {
     if (!this.match || m.body < 0) return b.length <= 6 + MAX_INPUTS * 8;
-    if (!m.loaded) { if (this.running) this.onLoaded(m); else return true; } // came back from AFK
+    if (!m.loaded) { if (!m.afk) return true; this.onLoaded(m); } // inputs count only after 'loaded', or when a hidden tab comes back
     return m.receive(b, this.match.state.tick + 1);
   }
 }
