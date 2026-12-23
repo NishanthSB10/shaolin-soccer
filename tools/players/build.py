@@ -16,6 +16,8 @@ def cover_sets():
     e, _, _ = edges(q)
     leg = W[:, [B['thighL'], B['thighR'], B['shinL'], B['shinR']]].sum(1) > .5
     for it in range(2): vis = ~hid | (leg if it else False) & False; k = vis[e].any(1); hid2 = hid.copy(); hid2[e[k].ravel()] = False; hid = hid2 | foot
+    jn = joints(body)
+    for sd, sg in (('L', 1), ('R', -1)): hid |= (body[:, 0] * sg > 0) & (body[:, 1] < jn[f'lowerleg01.{sd}____head'][1] - .062 - .020)
     keep = (~hid)[q].any(1)
     # inner mouth / nostril / eye socket pockets are cheap: keep. Shorts under the shirt:
     s = bvh(z['v'], t[p[t[:, 0]] == 0]); sv = np.where(p == 1)[0]; h = np.zeros(len(p), bool); h[sv] = rays(s, z['v'][sv] - z['n'][sv] * .004, z['n'][sv], .06); e2 = np.sort(np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]), 1)
@@ -78,6 +80,14 @@ def beard_cards(c, v, seed=3):
                 f = s / (S - 1); d = nrm(g * (1 - f * .55) + down * f * .55); pt = root[k] + nn[k] * (.0012 - .003 * (s == 0)) + d * L * f + np.array([0, 0, -.012 * chinw * f * f if long else 0]); ww = wd * (1 - .45 * f if not long else 1.05 - .6 * f * f); a += [pt - side * ww / 2, pt + side * ww / 2]; U += [[u0 + .01, 1 - f * .98], [u0 + .24, 1 - f * .98]]
             V.append(np.array(a)); T += [[o + 2 * s, o + 2 * s + 1, o + 2 * s + 3] for s in range(S - 1)] + [[o + 2 * s, o + 2 * s + 3, o + 2 * s + 2] for s in range(S - 1)]
     return np.concatenate(V), np.array(T), np.array(U)
+def beard_shells(v, n=4, thick=.0075, res=512):
+    """short full beard: layered skins of the jaw with thinning coverage. -> verts, tris, uv in 0..1 (2x2 tiles), normals, rgba texture"""
+    b, ms, _ = beard_mask(); q = base()['f'][base()['g'] == 'body']; t = tris(q); m = np.maximum(b, ms); t = t[(m[t] > .03).any(1)]; w, tt, idx = compact(v, t); m = np.clip(smooth(m[idx][:, None], tt, 2, .5)[:, 0], 0, 1); nn = normals(v, tris(q))[idx]; zc = w[:, 2].min() - .02; th = np.arctan2(w[:, 0], w[:, 2] - zc); U = np.stack([(th - th.min()) / np.ptp(th), (w[:, 1] - w[:, 1].min()) / np.ptp(w[:, 1])], 1) * .97 + .015; M = raster_uv(U, tt, np.repeat(m[:, None], 3, 1), res)[0][..., 0]; M = cv2.GaussianBlur(M, (0, 0), 3)
+    T = np.zeros((res * 2, res * 2, 4), np.float32); r = np.random.default_rng(12); V, F, UU, N = [], [], [], []; nz = cv2.GaussianBlur(r.normal(size=(res, res)).astype(np.float32), (0, 0), sigmaX=.85, sigmaY=3.2); nz = (nz - nz.mean()) / nz.std(); edge = cv2.GaussianBlur(r.normal(size=(res, res)).astype(np.float32), (0, 0), 7); edge /= edge.std()
+    for k in range(n):
+        f = k / (n - 1); a, c_ = k % 2, k // 2; cov = np.clip(M * 1.7 - .18 + edge * .10, 0, 1); al = np.clip((nz + 2.0 - 2.3 * f + (cov - 1) * 3.2) * 1.3 + .3, 0, 1) * (cov > .02); sh = .42 + .62 * f + nz * .13; T[(1 - c_) * res:(2 - c_) * res, a * res:(a + 1) * res] = np.dstack([sh, sh, sh, al])
+        sm = np.clip(m * 1.4, 0, 1) ** .7; V.append(w + nn * (.0006 + thick * f * sm)[:, None] + np.array([0, -.0035 * f, 0]) * sm[:, None]); F.append(tt + k * len(w)); UU.append((U + [a, c_]) * .5); N.append(nn)
+    return np.concatenate(V), np.concatenate(F), np.concatenate(UU), np.concatenate(N), T
 def strands(w, h, seed=1):
     """alpha + shade texture of tapering strands, four variants side by side"""
     r = np.random.default_rng(seed); S = 3; A = np.zeros((h * S, w * S), np.float32); C = np.zeros_like(A); q = w * S // 4
@@ -131,7 +141,9 @@ def build(ci):
         i, t_, uu = pmesh(p); a = fit(p, v)[i]; n_ = weldn(a, t_)[0]; w = knn_transfer(v[used], W[used], a, 4, 2); H.append([a + n_ * lift, t_, hu0(uu % 1 if False else uu, HR[r]), n_, w, r])
     hadd(proxy('eyebrows_' + c['brow']), 'brow', lift=.0006); hadd(proxy('eyelashes_eyelashes01'), 'lash')
     if c['hair']: hadd(proxy('hair_' + c['hair']), 'hair')
-    if c.get('beard'): bv_, bt_, bu_ = beard_cards(c, v); wj = knn_transfer(v[used], W[used], bv_, 6, 1.5); H.append([bv_, bt_, hu0(bu_, HR['beard']), nrm(knn_transfer(v[used], bn[used], bv_, 6, 1) + [0, .25, .2]), wj, 'beard'])
+    shell = None
+    if c.get('beard', {}).get('kind') == 'full': a_, t_, u_, n_, shell = beard_shells(v); H.append([a_, t_, hu0(u_, HR['hair']), n_, knn_transfer(v[used], W[used], a_, 4, 2), 'beard'])
+    elif c.get('beard'): bv_, bt_, bu_ = beard_cards(c, v); wj = knn_transfer(v[used], W[used], bv_, 6, 1.5); H.append([bv_, bt_, hu0(bu_, HR['beard']), nrm(knn_transfer(v[used], bn[used], bv_, 6, 1) + [0, .25, .2]), wj, 'beard'])
     hrig = None
     for h in H:
         if h[5] == 'hair':
@@ -163,10 +175,10 @@ def build(ci):
     for n, (V, N, U, Wt, Co, G) in meshes.items():
         uq = np.unique(np.concatenate(G)); rm = np.zeros(len(V), int); rm[uq] = np.arange(len(uq)); i4, w4 = top4(Wt[uq]); head['mesh'][n] = dict(nv=len(uq), pos=put(V[uq].astype('<f4')), nrm=put(N[uq].astype('<f4')), uv=put(U[uq].astype('<f4')), si=put(i4), sw=put(w4), col=put(np.clip(Co[uq], 0, 255).astype(np.uint8)), groups=[put(rm[g].astype('<u4')) for g in G])
     json.dump(head, open(f'{WORK}/c{ci}.json', 'w')); open(f'{WORK}/c{ci}.bin', 'wb').write(blob); print(c['name'], {n: (m[0].shape[0], [len(g) for g in m[5]]) for n, m in meshes.items()}, round(time.time() - t0, 1), 's')
-    bm_, mm_, _ = beard_mask(); hmk = np.concatenate([np.stack([bm_[si], mm_[si], np.zeros(len(si))], 1), np.zeros((len(SV) - len(si), 3))]); textures(c, At, H, HR, tex, raster_uv(SU, ST, hmk, SK)[0]); np.savez_compressed(f'{WORK}/prev{ci}.npz', SV=SV, ST=ST, SU=SU, SN=SN, KV=K[inv], KT=kt, KU=kuv, KN=Kn[inv], KP=part, HV=HV, HT=HT, HU=HU, HN=HN, SW=SW, KW=KW[inv], HW=HW)
+    bm_, mm_, _ = beard_mask(); hmk = np.concatenate([np.stack([bm_[si], mm_[si], np.zeros(len(si))], 1), np.zeros((len(SV) - len(si), 3))]); textures(c, At, H, HR, tex, raster_uv(SU, ST, hmk, SK)[0], shell); np.savez_compressed(f'{WORK}/prev{ci}.npz', SV=SV, ST=ST, SU=SU, SN=SN, KV=K[inv], KT=kt, KU=kuv, KN=Kn[inv], KP=part, HV=HV, HT=HT, HU=HU, HN=HN, SW=SW, KW=KW[inv], HW=HW)
 def webp(fn, im, q):
     from PIL import Image; os.makedirs(os.path.dirname(fn), exist_ok=True); Image.fromarray(np.clip(im, 0, 255).astype(np.uint8)).save(fn, quality=q, method=6); return os.path.getsize(fn)
-def textures(c, At, H, HR, tex, hmask):
+def textures(c, At, H, HR, tex, hmask, shell=None):
     src = cv2.imread(f"{ARA}/textures/skin_{c['skin']}.jpg").astype(np.float32)[..., ::-1]; bare = None
     eye = rgba(f"{ARA}/textures/eyes_{c['eye']}.png")[..., :3].astype(np.float32); hsv = cv2.cvtColor(eye / 255, cv2.COLOR_RGB2HSV); warm = (hsv[..., 0] < 40) & (hsv[..., 1] > .35); hsv[..., 1] *= .72; hsv[..., 0] = np.where(warm & (c['eye'] != 'lightblue'), 23, hsv[..., 0]); hsv[..., 1] = np.where(warm, hsv[..., 1] * .85, hsv[..., 1]); eye = cv2.cvtColor(hsv, cv2.COLOR_HSV2RGB) * 255 * (.86 if c['eye'] in ('lightblue',) else 1.12)
     im = At.image([src] * 8 + [eye]) ; body = np.ones(im.shape[:2], bool); x, y, w, h = At.items[8][:4]; body[y:y + h, x:x + w] = False; tone = np.array(c['tone']); g = im.mean(-1, keepdims=True); a = im * tone; g2 = a.mean(-1, keepdims=True); a = g2 + (a - g2) * c.get('sat', 1.); im = np.where(body[..., None], a, im)
@@ -183,7 +195,8 @@ def textures(c, At, H, HR, tex, hmask):
         d = tex('hair', c['hair'], True).astype(np.float32); l = d[..., :3].mean(-1) / 255; m = d[..., 3] > 128; l = l / max(np.percentile(l[m], 60), .02) if m.any() else l; yy = np.linspace(0, 1, d.shape[0])[:, None]; cst = (np.array(c['haircol']) ** .4545); ctp = np.array(c['hairtip']) ** .4545; l = np.clip(l, 0, 2.2); hp = l - cv2.GaussianBlur(l.astype(np.float32), (0, 0), 6); rn = np.random.default_rng(4).normal(size=l.shape).astype(np.float32); l = np.clip(l + hp * 1.6 + cv2.GaussianBlur(rn, (0, 0), 1.0) * .22, 0, 2.4)[..., None]; col = cst * (.34 + .66 * l); hi = np.clip(l - 1.05, 0, 1); col = col * (1 - hi * .5) + ctp * hi * .5
         d[..., :3] = np.clip(col, 0, 1) * 255; paste(d, HR['hair'])
     br = tex('eyebrows', c['brow']).astype(np.float32); bc = np.array(c['haircol']) ** .4545 * 255 * .8; bc = np.minimum(bc, [150, 146, 140] if c['id'] == 5 else [96, 80, 72]); br[..., 3] *= .86; br[..., :3] = bc; paste(br, HR['brow']); la = tex('eyelashes', 'eyelashes01').astype(np.float32); la[..., :3] = 22; la[..., 3] *= .8; paste(la, HR['lash'])
-    if c.get('beard'):
+    if shell is not None: hc = np.array(c['haircol']) ** .4545 * 255; paste(np.dstack([np.clip(hc * shell[..., :3] * 1.15, 0, 255), shell[..., 3:] * 255]), HR['hair'])
+    elif c.get('beard'):
         x0, y0, x1, y1 = [int(q) for q in (HR['beard'][0] * S, (1 - HR['beard'][3]) * th, S, (1 - HR['beard'][1]) * th)]; sa, sc_ = strands(x1 - x0, y1 - y0); hc = np.array(c['haircol']) ** .4545 * 255; T[y0:y1, x0:x1, 3] = np.clip(sa * (1.25 if c['beard']['kind'] == 'long' else 1.3), 0, 1) * 255; T[y0:y1, x0:x1, :3] = np.clip(hc * (.55 + .5 * sc_[..., None] / np.maximum(sa, .2)[..., None]), 0, 255)
     A = T[..., 3]; rgb = T[..., :3] * (A[..., None] > 8); mm = (A > 60).astype(np.float32); bl = cv2.blur(rgb * mm[..., None], (31, 31)) / np.maximum(cv2.blur(mm, (31, 31)), 1e-3)[..., None]; rgb = np.where(mm[..., None] > 0, rgb, bl); d_ = webp(f"{OUT}/c{c['id']}_hair.webp", np.dstack([rgb, A]), 84); print('  textures', a, b, d_)
 if __name__ == '__main__':

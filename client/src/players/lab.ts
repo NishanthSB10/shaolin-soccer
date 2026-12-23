@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { CharId, Frame, MatchState, PlayerState, Team } from '@ds/shared';
 import { loadAll, chars, clips } from './assets';
-import { fakePlayer } from './index';
+import { fakePlayer } from './fake';
 import { PlayerView, setQuality } from './view';
 console.log('lab start');
 const canvas = document.getElementById('c') as HTMLCanvasElement, R = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true }); R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.05; R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap;

@@ -3,7 +3,7 @@
 import type { Act, Frame, PlayerState, SimEvent } from '@ds/shared';
 import { CHARS } from '@ds/shared';
 import { clipRef, clips, type CharAsset, type Clip } from './assets';
-import { clamp, damp, lerp, PI, qlerp, qmul, qpost, qpre, qrot, rot, smooth, wrap, type F32 } from './math';
+import { clamp, damp, lerp, PI, qframe, qlerp, qmul, qpost, qpre, qrot, rot, smooth, wrap, type F32 } from './math';
 import { accumulate, begin, blendMask, clip, end, hand, Inertia, makePose, M_ARMS, M_FULL, M_UPPER, type Pose } from './pose';
 import { B, fk, fkFrom, HAND_KIDS, ik2, NB, skin, type Rig } from './rig';
 
@@ -119,9 +119,9 @@ export class Motion {
     if (hy) { rot(q, B.spine1 * 4, 1, -hy * .30); rot(q, B.spine2 * 4, 1, -hy * .32); rot(q, B.chest * 4, 1, -hy * .30); }
     const br = Math.sin(this.time * (1.6 + this.effort * 2.4) + this.seed) * (.010 + .022 * this.effort); rot(q, B.chest * 4, 0, -br); rot(q, B.clavL * 4, 2, br * .9 - .055); rot(q, B.clavR * 4, 2, .055 - br * .9);
     this.look(p, f, sd, full === 1, sb, cb, me); this.effort = Math.max(0, lerp(this.effort, smooth(4, 8.5, speed) * .7, damp(.7, sd)));
-    this.face(sd, p); const rn = smooth(3, 8, speed) * (1 - full); const fist = p.act === 'charge' || p.act === 'kick' ? .55 : p.act === 'dive' ? .06 : l.grip ? .22 : p.act === 'powerup' ? .12 : p.act === 'power' ? .1 : p.act === 'celebrate' ? .85 : lerp(.27, .62, rn); this.curlL = lerp(this.curlL, fist, damp(12, sd)); this.curlR = lerp(this.curlR, fist + (l.grip ? 0 : .03), damp(12, sd)); const spr = 1 - this.curlL; hand(q, 0, this.curlL, this.curlL * .9, spr); hand(q, 1, this.curlR, this.curlR * .9, spr);
+    this.face(sd, p); const rn = smooth(3, 8, speed) * (1 - full); const fist = p.act === 'charge' || p.act === 'kick' ? .55 : p.act === 'dive' ? .06 : l.grip ? .22 : p.act === 'powerup' ? .12 : p.act === 'power' ? .1 : p.act === 'celebrate' ? .85 : lerp(.27, me ? .85 : .62, rn); this.curlL = lerp(this.curlL, fist, damp(12, sd)); this.curlR = lerp(this.curlR, fist + (l.grip ? 0 : .03), damp(12, sd)); const spr = 1 - this.curlL; hand(q, 0, this.curlL, this.curlL * .9, spr); hand(q, 1, this.curlR, this.curlR * .9, spr);
     if (me) {        // first person: hands come up into the picture
-      const a = p.act === 'powerup' ? .30 : p.act === 'power' ? .12 : full ? 0 : lerp(.08, .60, rn) * (l.clip ? .5 : 1), k2 = this.fpArm = lerp(this.fpArm, a, damp(10, dt)); for (let s = 0; s < 2; s++) { rot(q, ARM[s] * 4, 0, -k2); rot(q, FORE[s] * 4, 0, -k2 * .55); }
+      const level = 1 - smooth(-.25, -.95, p.pitch), a = p.act === 'powerup' ? .30 : p.act === 'power' ? .12 : full ? 0 : lerp(0, .25, rn) * level, k2 = this.fpArm = lerp(this.fpArm, a, damp(10, dt)); for (let s = 0; s < 2; s++) { rot(q, ARM[s] * 4, 0, -k2); rot(q, FORE[s] * 4, 0, -k2 * .7); }
     }
     this.hair(sd, sb, cb, q); fk(rig, q, rx, ry, rz, G, X);
     // --- eye point; in first person the body is slid under the camera, legs follow by IK
@@ -141,12 +141,13 @@ export class Motion {
     }
     // --- keeper's hands on the ball
     this.hold = lerp(this.hold, l.grip && f.state.ball.owner === this.id ? 1 : p.act === 'dive' && p.actT < .75 ? this.reach(f, sb, cb) : 0, damp(p.act === 'dive' ? 30 : 16, sd)); if (this.hold > .01) this.grip(f, sb, cb);
+    if (me) { const w = this.fpRun = lerp(this.fpRun, full || l.clip ? 0 : smooth(4.2, 7.6, speed) * (1 - smooth(-.35, -1, p.pitch)) * ground, damp(9, dt)); if (w > .01) this.pump(w); }
     // --- cloth energy for the shader
     const dw = damp(7, sd), kx = -(vx * cb - vz * sb) * .0062 - (this.ax * cb - this.az * sb) * .0011, kz = -(vx * sb + vz * cb) * .0062 - (this.ax * sb + this.az * cb) * .0011; this.wobX += (clamp(kx, -.09, .09) - this.wobX) * dw; this.wobZ += (clamp(kz, -.09, .09) - this.wobZ) * dw; this.wobY += (clamp(-p.v[1] * .010 * (1 - ground) + this.drop * .3, -.08, .09) - this.wobY) * dw; this.flap = lerp(this.flap, clamp((speed + Math.abs(p.v[1]) * .7) * .0022, 0, .022), dw);
     this.chi = lerp(this.chi, p.act === 'powerup' ? clamp(p.actT * 1.8, 0, 1) : p.act === 'power' ? 1 : 0, damp(p.act === 'power' || p.act === 'powerup' ? 14 : 3, sd));
     skin(rig, G, X, this.M); this.first = false;
   }
-  private fpArm = 0; private readyW = 0; private lastFull = false; private lastAct: Act = 'move'; private diveF = false; private bodyOff = 0;
+  private fpArm = 0; private fpRun = 0; private readyW = 0; private lastFull = false; private lastAct: Act = 'move'; private diveF = false; private bodyOff = 0;
   private twistOf(_s: number) { return 0; }
 
   /** Planted feet: world-space locks during action contacts, small steps when standing players turn or drift */
@@ -194,6 +195,16 @@ export class Motion {
     const X = this.X, G = this.G, off = this.rig.off, H = this.c.height, e = this.eye, r = this.eyeRaw, i = B.eyeL * 3; qrot(T, 0, G, B.head * 4, 0, off[i + 1], off[i + 2] + .02); r[0] = X[B.head * 3] + T[0]; r[1] = X[B.head * 3 + 1] + T[1]; r[2] = X[B.head * 3 + 2] + T[2];
     const tr = TRACK[p.act] ?? .12, vy = TRACKY[p.act] ?? .5, tx = r[0] * tr, ty = lerp(H * .925 + this.drop * .6, r[1], vy), tz = lerp(.10, clamp(r[2], -.6, .5), tr), kd = this.first ? 1 : damp(tr > .3 ? 16 : 11, dt); e[0] += (tx - e[0]) * kd; e[1] += (ty - e[1]) * kd; e[2] += (tz - e[2]) * kd; void sd;
     if (me) { const dx = clamp(e[0] - r[0], -.4, .4), dy = clamp(e[1] - r[1], -.05, .14), dz = clamp(e[2] - r[2], -.45, .3) + .015 + .02 * smooth(-.1, -.9, p.pitch); for (let b = 0; b < NB; b++) { X[b * 3] += dx; X[b * 3 + 1] += dy; X[b * 3 + 2] += dz; } }
+  }
+
+  /** first person sprint: the forward hand swings up into the lower edge of the view */
+  private pump(w: number) {
+    const G = this.G, X = this.X, e = this.eye; for (let s = 0; s < 2; s++) {
+      const m = s ? -1 : 1, h = HAND[s], c = .5 + m * -.5 * Math.cos(this.phase * PI), u = c * c * (3 - 2 * c), o = h * 3; ik2(G, X, ARM[s], FORE[s], h, this.rig.upLen, this.rig.foLen, lerp(X[o], e[0] + m * (.27 - .10 * u), w), lerp(X[o + 1], e[1] - .56 + .33 * u, w), lerp(X[o + 2], e[2] + .08 + .36 * u, w), m * .5, -.8, -.7);
+      qpost(G, ARM[s] * 4, 0, 1, 0, 0); qpost(G, FORE[s] * 4, 0, 1, 0, 0); const g = h * 4; T[0] = G[g]; T[1] = G[g + 1]; T[2] = G[g + 2]; T[3] = G[g + 3];
+      qrot(T, 8, G, FORE[s] * 4, 0, 1, 0); const yx = T[8], yy = T[9], yz = T[10]; let zx = -yx * yy + m * .25, zy = 1 - yy * yy, zz = -yz * yy - .15; const k = zx * yx + zy * yy + zz * yz; zx -= yx * k; zy -= yy * k; zz -= yz * k; const il = 1 / (Math.sqrt(zx * zx + zy * zy + zz * zz) || 1); zx *= il; zy *= il; zz *= il;      // thumb up, palm in
+      qframe(T, 4, yy * zz - yz * zy, yz * zx - yx * zz, yx * zy - yy * zx, yx, yy, yz, zx, zy, zz); qlerp(G, g, T, 0, T, 4, w); fkFrom(this.rig, this.q, G, X, HAND_KIDS[s]);
+    }
   }
 
   /** diving hands go for a ball that comes close */

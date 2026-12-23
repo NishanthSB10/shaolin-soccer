@@ -1,8 +1,9 @@
 /** OWNER: CHARS. Realistic skinned footballers. See docs/PLAYERS.md. */
 import * as THREE from 'three';
-import { TEAMS, type CharId, type Frame, type MatchSetup, type MatchState, type PlayerState, type Team } from '@ds/shared';
+import { type CharId, type Frame, type MatchSetup, type MatchState, type Team } from '@ds/shared';
 import type { IPlayers, Quality } from '../contracts';
 import { chars, loadAll } from './assets';
+import { fakePlayer } from './fake';
 import { PlayerView, setQuality } from './view';
 const NUMS = [1, 7, 4, 10, 9];
 export class Players implements IPlayers {
@@ -20,7 +21,3 @@ export class Players implements IPlayers {
       v?.update(f); }, play(c: typeof want) { want = c; p.act = c === 'power' ? 'powerup' : c === 'celebrate' ? 'celebrate' : 'move'; p.actT = 0; void want; }, dispose() { dead = true; v?.dispose(); object.removeFromParent(); } };
   }
 }
-export function fakePlayer(char: CharId, team: Team): PlayerState {
-  return { id: 0, team, slot: 1, char, bot: false, p: [0, 0, 0], v: [0, 0, 0], yaw: 0, pitch: 0, body: 0, grounded: true, act: 'move', actT: 0, actDir: 0, actVar: 0, charge: 0, stamina: 1, chi: 0, stun: 0, immune: 0, prevBtn: 0, cd: 0, wall: 0, goals: 0, assists: 0, saves: 0 } as unknown as PlayerState;
-}
-void TEAMS;

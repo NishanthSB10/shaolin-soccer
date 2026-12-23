@@ -59,6 +59,6 @@ const FONT = '900 italic 1px "Arial Narrow", "Roboto Condensed", "Helvetica Neue
 export function numberTexture(num: number, name: string, fill: string, edge: string) {
   const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d')!; g.clearRect(0, 0, 512, 512); g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.lineJoin = 'round';
   const t = (s: string, x: number, y: number, px: number, max: number, lw: number, sp = 0) => { g.font = FONT.replace('1px', px + 'px'); g.letterSpacing = sp + 'px'; const w = g.measureText(s).width, k = Math.min(1, max / w); g.save(); g.translate(x, y); g.scale(k, 1); g.strokeStyle = edge; g.fillStyle = fill; g.lineWidth = lw; if (lw) g.strokeText(s, 0, 0); g.fillText(s, 0, 0); g.restore(); };
-  t(name.toUpperCase().slice(0, 14), 256, 62, 58, 440, 7, 4); t(String(num), 256, 366, 345, 400, 20); t(String(num), 64, 500, 118, 112, 9);
+  t(name.toUpperCase().slice(0, 14), 256, 66, 62, 400, 7, 4); t(String(num), 256, 356, 325, 315, 18); t(String(num), 64, 500, 118, 112, 9);
   const x = new THREE.CanvasTexture(c); x.colorSpace = THREE.SRGBColorSpace; x.anisotropy = 8; x.generateMipmaps = true; x.minFilter = THREE.LinearMipmapLinearFilter; return x;
 }

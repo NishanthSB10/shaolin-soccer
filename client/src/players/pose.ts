@@ -67,8 +67,11 @@ const FB = ['ix', 'md', 'rg', 'pk'], HB = ['L', 'R'].map(s => ({ th: [B['th1' + 
 export function hand(q: F32, side: 0 | 1, curl: number, thumb: number, spread: number) {
   const H = HB[side], m = side ? 1 : -1;
   for (let k = 0; k < 4; k++) {
-    const c = curl * (1 + (k - 1.5) * .07) + (k - 1.5) * .03 * (1 - curl), a = m * (.08 + c * 1.45) * .5, b = m * (.10 + c * 1.75) * .5, sp = (k - 1.5) * -.13 * spread * .5, ca = Math.cos(a), sa = Math.sin(a), cs = Math.cos(sp), ss = Math.sin(sp);
+    const c = curl * (1 + (k - 1.5) * .07) + (k - 1.5) * .03 * (1 - curl), a = m * (.08 + c * 1.45) * .5, b = m * (.10 + c * 1.95) * .5, sp = (k - 1.5) * -.13 * spread * .5, ca = Math.cos(a), sa = Math.sin(a), cs = Math.cos(sp), ss = Math.sin(sp);
     qset(q, H.f[k][0] * 4, ca * ss, sa * ss, sa * cs, ca * cs); qset(q, H.f[k][1] * 4, 0, 0, Math.sin(b), Math.cos(b));
   }
-  const t1 = m * (.05 + thumb * .35) * .5, t2 = m * (.05 + thumb * .75) * .5; qset(q, H.th[0] * 4, 0, m * -thumb * .28 * 1, Math.sin(t1), Math.cos(t1)); qset(q, H.th[1] * 4, 0, 0, Math.sin(t2), Math.cos(t2)); qset(q, H.th[2] * 4, 0, 0, Math.sin(t2), Math.cos(t2));
+  // thumb: folds down (x) and across the palm (y)
+  thumbQ(q, H.th[0] * 4, .10 + thumb * .55, m * (.05 + thumb * .50)); thumbQ(q, H.th[1] * 4, thumb * .45, m * thumb * .55); thumbQ(q, H.th[2] * 4, thumb * .35, m * thumb * .60);
+}
+function thumbQ(q: F32, i: number, x: number, y: number) { const a = Math.sin(x * .5), b = Math.cos(x * .5), c = Math.sin(y * .5), d = Math.cos(y * .5); qset(q, i, a * d, b * c, -a * c, b * d);
 }

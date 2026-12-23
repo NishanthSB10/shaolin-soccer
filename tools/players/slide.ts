@@ -1,0 +1,11 @@
+/** npx tsx tools/players/slide.ts : speed of the planted foot at constant running speeds and directions (0 = no sliding). Planted = lowest 45 % of the cycle per foot. */
+import fs from 'node:fs'; import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { chars, parseChar, parseClips } from '../../client/src/players/assets'; import { Motion } from '../../client/src/players/motion'; import { B } from '../../client/src/players/rig'; import { fakePlayer } from '../../client/src/players/fake';
+const D = new URL('../../client/public/assets/players/', import.meta.url).pathname, rd = (f: string) => { const b = fs.readFileSync(D + f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer; };
+await MeshoptDecoder.ready; parseClips(rd('clips.bin')); for (let i = 0; i < 6; i++) chars[i] = { ...parseChar(rd(`c${i}.bin`)), tex: null as never };
+for (const c of [0, 1, 2]) for (const [v, a] of [[1.5, 0], [3, 0], [5.8, 0], [8.8, 0], [5, .8], [4.8, 1.5], [4.4, 3.14]]) {
+  const p = fakePlayer(c as never, 0), m = new Motion(chars[c], 1, new Float32Array(1024)), pl: unknown[] = []; p.id = 1; pl[1] = p; const f: any = { dt: 1 / 60, simDt: 1 / 60, time: 0, me: -1, state: { players: pl, ball: { p: [0, 0, 500], v: [0, 0, 0], owner: -1 } } }; p.v = [Math.sin(a) * v, 0, Math.cos(a) * v]; const T: number[][][] = [[], []]; let hy = [9, -9];
+  for (let i = 0; i < 400; i++) { for (let k = 0; k < 3; k++) p.p[k] += p.v[k] / 60; f.time += 1 / 60; m.update(p, f); if (i > 100) { for (let j = 0; j < 2; j++) { const t = (j ? B.toeR : B.toeL) * 3; T[j].push([m.px + m.X[t], m.X[t + 1], m.pz + m.X[t + 2]]); } hy = [Math.min(hy[0], m.X[1]), Math.max(hy[1], m.X[1])]; } }
+  const s: number[] = []; let lo = 9; for (const L of T) { for (const q of L) lo = Math.min(lo, q[1]); for (let i = 1; i < L.length; i++) if (Math.max(L[i][1], L[i - 1][1]) < lo + .012) s.push(Math.hypot(L[i][0] - L[i - 1][0], L[i][2] - L[i - 1][2]) * 60); } s.sort((x, y) => x - y);
+  console.log(chars[c].name, 'v', v, 'dir', a, 'planted', (s.length / 600 * 100).toFixed(0) + '%', 'slide median', s[s.length >> 1]?.toFixed(2), 'p90', s[s.length * .9 | 0]?.toFixed(2), 'toe low', (lo - chars[c].rig.toeH).toFixed(3), 'hip bob', (hy[1] - hy[0]).toFixed(3));
+}
