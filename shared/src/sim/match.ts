@@ -13,10 +13,10 @@ export class Match {
       const team = (id < TEAM_SIZE ? 0 : 1) as Team, slot = id % TEAM_SIZE, dir = team ? -1 : 1;
       const x = [-HALF_L + 1.5, -18, -18, -7, -7][slot] * dir, z = [0, -8, 8, -9, 9][slot];
       return { id, team, slot, char: s.char, bot: s.bot, p: [x, 0, z], v: [0, 0, 0], yaw: dir > 0 ? Math.PI / 2 : -Math.PI / 2, pitch: 0, body: dir > 0 ? Math.PI / 2 : -Math.PI / 2,
-        grounded: true, act: 'move', actT: 0, actDir: 0, actVar: 0, charge: 0, stamina: 1, chi: 0, stun: 0, immune: 0, prevBtn: 0, cd: 0, wall: 0, goals: 0, assists: 0, saves: 0 };
+        grounded: true, act: 'move', actT: 0, actDir: 0, actVar: 0, charge: 0, stamina: 1, chi: 0, stun: 0, immune: 0, prevBtn: 0, cd: 0, wall: 0, goals: 0, assists: 0, saves: 0, gait: 0, aimP: 0, curl: 0, buf: 0, bufK: 0, bufC: 0, arm: 0, jumpB: 0, coyote: 0, air: 0, hit: 0, call: 0, skillCd: 0 };
     });
-    this.state = { tick: 0, seed: setup.seed, phase: 'play', phaseT: 0, clock: setup.duration, duration: setup.duration, score: [0, 0], kickoffTeam: 0, scorer: -1, slow: 1, players,
-      ball: { p: [0, BALL_R, 0], v: [0, 0, 0], w: [0, 0, 0], owner: -1, lastTouch: -1, prevTouch: -1, power: 'none', powerT: 0, powerBy: -1, heat: 0 } };
+    this.state = { tick: 0, seed: setup.seed, phase: 'play', phaseT: 0, clock: setup.duration, duration: setup.duration, score: [0, 0], kickoffTeam: 0, scorer: -1, slow: 1, slowTo: 1, slowT: 0, rng: setup.seed | 0, players,
+      ball: { p: [0, BALL_R, 0], v: [0, 0, 0], w: [0, 0, 0], owner: -1, lastTouch: -1, prevTouch: -1, power: 'none', powerT: 0, powerBy: -1, heat: 0, passTo: -1, shotBy: -1, shotT: 0, aim: [0, 0, 0], powV: 0, hits: 0 } };
   }
   snapshot(): MatchState { return cloneState(this.state); }
   restore(s: MatchState) { this.state = cloneState(s); }

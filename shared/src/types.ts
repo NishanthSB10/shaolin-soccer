@@ -57,6 +57,16 @@ export interface PlayerState {
   cd: number;                 // generic kick/touch cooldown, seconds
   wall: number;               // wall-run seconds left (0 = none)
   goals: number; assists: number; saves: number;
+  // --- sim internals (plain numbers, part of the rollback state; useful for animation where noted) ---
+  gait: number;               // 0..2 running phase: crossing 1 = right foot plants, wrapping to 0 = left foot plants (drives 'step'; sync leg cycles to it)
+  aimP: number;               // look pitch committed together with actDir (dive: 0 low .. 1 high)
+  curl: number;               // side spin asked for during the swing
+  buf: number; bufK: number; bufC: number;   // buffered strike: seconds left, kind (1 shot, 2 pass, 3 lob), charge
+  arm: number;                // 1 while a SHOOT press is live (charging)
+  jumpB: number; coyote: number; air: number; // jump buffer, coyote time, air moves used (bit 0 wind step, bit 1 wall-run)
+  hit: number;                // current action: bit i = player i already hit, bit 10 = contact / release done
+  call: number;               // seconds left calling for the ball
+  skillCd: number;            // seconds until the next skill dodge / tackle
 }
 
 export type PowerKind = 'none' | 'dragon' | 'cyclone' | 'comet' | 'quake' | 'vortex' | 'palm';
@@ -70,6 +80,10 @@ export interface BallState {
   powerT: number;             // seconds left of it
   powerBy: number;
   heat: number;               // 0..1 visual/physical "energy" of the shot (speed based; drives trails and distortion)
+  passTo: number;             // intended receiver of the pass in flight, -1 none
+  shotBy: number; shotT: number;   // last shooter while his shot is live (on target), seconds left
+  aim: Vec3; powV: number;    // power shots: guidance target and speed
+  hits: number;               // bit mask of players bowled over by the power ball
 }
 
 export type Phase = 'lobby' | 'intro' | 'kickoff' | 'play' | 'goal' | 'half' | 'golden' | 'end';
@@ -83,6 +97,8 @@ export interface MatchState {
   kickoffTeam: Team;
   scorer: number;                   // last scorer id, -1 none
   slow: number;                     // sim time scale 0.2..1 (cinematic slow-mo on power shots and goals; the sim itself scales dt)
+  slowTo: number; slowT: number;    // slow-mo target and real seconds left of it
+  rng: number;                      // random generator state
   players: PlayerState[];
   ball: BallState;
 }
@@ -125,4 +141,5 @@ export interface SlotSetup { char: CharId; name: string; bot: boolean }
 export interface MatchSetup {
   seed: number; duration: number; difficulty: Difficulty; stadium: StadiumId;
   slots: SlotSetup[];         // NUM_PLAYERS entries, index = player id
+  training?: boolean;         // free practice: no clock, no kickoff resets, chi always full
 }
