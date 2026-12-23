@@ -23,7 +23,7 @@ void main(){
   vec4 c=viewMatrix*vec4(p,1.); float px=-c.z*uPx, thin=1.; vec2 off; float rot=iD.z+iD.w*g*iB.w;
   if(iF.z>0.){ vec3 vv=mat3(viewMatrix)*vel; vec2 a=vv.xy-c.xy*(vv.z/min(c.z,-.05)); float l=length(a); a=l>1e-4?a/l:vec2(0.,1.); float w=max(s,px*1.3); thin=s/w; off=vec2(a.y,-a.x)*q.x*w+a*q.y*(w+iF.z*l); rot=0.; }
   else { float w=max(s,px*1.5); thin=s/w; thin*=thin; float cs=cos(rot), sn=sin(rot); off=mat2(cs,sn,-sn,cs)*q*w; s=w; }
-  float near=lit?smoothstep(.35,1.1+s*.45,-c.z):smoothstep(.15,.5+s*.25,-c.z);
+  float near=lit?smoothstep(.35,1.1+s*.45,-c.z):smoothstep(.45,1.5+s*.25,-c.z);
   vWy=p.y+viewMatrix[1][0]*off.x+viewMatrix[1][1]*off.y; vSoft=lit?s*.22+.02:min(s*.3,.25); c.xy+=off; c.z+=min(lit?s*.35:.03,-c.z*.5); gl_Position=projectionMatrix*c;
   vUv=q+.5; vCol=vec4(iC.rgb, iC.a*smoothstep(0.,max(iG.y,.001),u)*(iG.z>0.?1.-smoothstep(1.-iG.z,1.,u):1.)*near*thin); vP=vec4(iE.x,u,iF.x,iF.w);
   if(lit){ vec3 l=mat3(viewMatrix)*uSun; float cs=cos(rot), sn=sin(rot); l.xy=mat2(cs,-sn,sn,cs)*l.xy; vW=vec4(max(-l.x,0.),max(l.x,0.),max(l.y,0.),max(l.z,0.)*.6+max(-l.y,0.)*.35)*iG.w;
