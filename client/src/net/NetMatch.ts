@@ -32,7 +32,7 @@ export class NetMatch implements IMatchSession {
   private sentLoaded = false; private lastSent = 0; private lastBtn = 0; private lastRecv = now();
   // clock: our tick = wall * 60 + shift
   private shift = 0; private want = 0; private margins: number[] = []; private sorted: number[] = [];
-  private lastAdvance = now();
+  private clock = now();
   // visual offsets
   private off = new Float64Array(NUM_PLAYERS * 3); private offYaw = new Float64Array(NUM_PLAYERS * 2); private offBall = new Float64Array(3);
   private out: SimEvent[] = []; private told: SimEvent[] = [];
@@ -70,12 +70,13 @@ export class NetMatch implements IMatchSession {
     }
   }
 
-  advance(_dt: number, sample: (out: PlayerInput, tick: number) => void): SimEvent[] {
+  advance(frameDt: number, sample: (out: PlayerInput, tick: number) => void): SimEvent[] {
     const ev = this.out; ev.length = 0;
-    const t = now(), dt = Math.min(0.25, (t - this.lastAdvance) / 1000); this.lastAdvance = t; // the wall clock rules online
+    // The caller's evenly paced dt drives the motion; the wall clock only corrects its drift (2 % per frame), so event-loop jitter never shows.
+    const t = now(); this.clock += frameDt * 1000; const drift = t - this.clock; this.clock = Math.abs(drift) > 50 ? t : this.clock + drift * 0.02; const dt = Math.min(0.25, frameDt);
     if (!this.sentLoaded) { this.sentLoaded = true; this.link.loaded(); }
     this.stats.ping = this.link.rtt; this.stats.stalled = this.gotSnap && t - this.lastRecv > 350;
-    const wall = t / 1000 * TICK_RATE;
+    const wall = this.clock / 1000 * TICK_RATE;
     if (this.pending) {
       const s = this.pending; this.pending = null;
       if (!this.gotSnap) { this.gotSnap = true; this.shift = this.want = s.s.tick + this.link.rtt / 1000 * TICK_RATE + 3 - wall; this.rollback(s, Math.floor(wall + this.shift), ev, true); }

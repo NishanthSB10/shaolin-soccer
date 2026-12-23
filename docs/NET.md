@@ -36,8 +36,8 @@ Rules
 | `create(name)`, `join(code, name)` | resolve once `lobby` is set. On failure they reject and `onError` gets the text |
 | `lastRoom` | room code this tab was in: after a reload offer `join(net.lastRoom!, name)`, it returns to the same seat for 60 s |
 | `send({ t: 'pick', team, slot, char, name, ready })` | any subset. Team and slot are locked during a match |
-| `send({ t: 'opts', stadium, duration, difficulty })`, `start`, `again`, `stop` | host only (`isHost`). `again` = rematch from the end screen, `stop` = everyone back to the lobby |
-| `chat(id)` / `onChat((id, who) => ..)` | quick chat 0–7; `who` = player id. Three in 4 s mutes for 3 s |
+| `send({ t: 'opts', stadium, duration, difficulty })`, `start`, `again`, `stop` | host only (`isHost`). `again` = rematch from the end screen, `stop` = everyone back to the lobby. `start` while a match runs takes anybody back into it |
+| `chat(id)` / `onChat((id, who) => ..)` | quick chat 0–7; `who` = player id. Three in 2.5 s mutes for 3 s |
 | `leave()` | leaves room and match |
 
 `status`: `off` → `waking` → `connecting` → `lobby` ⇄ `match`; `lost` = the socket died and we are getting back in (up to 60 s, the match stays loaded: show `statusText`).

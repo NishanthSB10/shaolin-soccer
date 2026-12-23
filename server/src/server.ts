@@ -14,7 +14,7 @@ interface Conn { ws: WebSocket; ip: string; seen: number; m: Member | null; bad:
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, OPTIONS', 'Access-Control-Allow-Headers': '*', 'Cache-Control': 'no-store' };
 const STADIUMS: StadiumId[] = ['dragon', 'temple', 'harbor'];
-const CHAT_N = 3, CHAT_WINDOW_MS = 4000, CHAT_MUTE_MS = 3000;
+const CHAT_N = 3, CHAT_WINDOW_MS = 2500, CHAT_MUTE_MS = 3000;
 
 export function startServer(opts: ServerOptions = {}): Promise<RunningServer> {
   const log = opts.quiet ? () => {} : (...a: unknown[]) => console.log(new Date().toISOString(), ...a);
@@ -127,6 +127,7 @@ export function startServer(opts: ServerOptions = {}): Promise<RunningServer> {
         return;
       }
       case 'opts': case 'start': case 'again': case 'stop': {
+        if (j.t === 'start' && !room.ended) { if (!m.loaded) room.enter(m); return; } // back into the running match, for anybody
         if (!m.host) { m.send({ t: 'error', code: 'not_host', msg: 'Only the host can do that.' }); return; }
         if (j.t === 'opts') {
           if (STADIUMS.includes(j.stadium as StadiumId)) room.stadium = j.stadium as StadiumId;

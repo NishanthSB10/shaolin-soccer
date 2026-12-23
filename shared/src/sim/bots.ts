@@ -12,7 +12,7 @@ import { keeperThink } from './botsKeeper';
 const isLive = (s: MatchState) => s.phase === 'play' || s.phase === 'golden';
 const PERMS = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
 export const RISK = { pass: 0.35, lob: 0.35, run: 0.2 };
-export const SHOOT = { w: 1.35, b: 0.09, min: 0.07 };
+export const SHOOT = { w: 1.6, b: 0.11, min: 0.06 };
 const shot: ShotPlan = { y: 0, z: 0, p: 0 };
 
 export class BotBrain {
@@ -21,8 +21,8 @@ export class BotBrain {
   readonly ball = new BallView();
   readonly lv: [Level, Level];
   private rs: number; private lastTick = -9; private lastKick = -999; private lastV = 0; private passer = -1; private passerT = 0;
-  /** levels: per-team override (tests). Normally team-mates of a human are never worse than 'normal'. */
-  constructor(public seed: number, public difficulty: Difficulty, private levels?: [Difficulty, Difficulty]) { this.rs = (seed ^ 0x9e3779b9) | 0; const d = levels ?? [difficulty, difficulty]; this.lv = [LEVELS[d[0]], LEVELS[d[1]]]; }
+  /** levels: per-team override (tests) */
+  constructor(public seed: number, public difficulty: Difficulty, levels?: [Difficulty, Difficulty]) { this.rs = (seed ^ 0x9e3779b9) | 0; const d = levels ?? [difficulty, difficulty]; this.lv = [LEVELS[d[0]], LEVELS[d[1]]]; }
 
   rnd(): number { this.rs = (this.rs + 0x6d2b79f5) | 0; let t = this.rs; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
   gauss(): number { return this.rnd() + this.rnd() + this.rnd() - 1.5; }
@@ -59,7 +59,6 @@ export class BotBrain {
   private plan(s: MatchState, team: Team): void {
     const P = this.plans[team], b = s.ball, v = this.ball, base = team * 5, d = dirOf(team), job = P.job; P.humans = 0;
     for (let i = base; i < base + 5; i++) if (!s.players[i].bot) P.humans++;
-    if (!this.levels) this.lv[team] = LEVELS[P.humans && !this.plans[1 - team].humans ? Math.max(1, this.difficulty) : this.difficulty];
     let usE = 9, themE = 9; for (let i = 0; i < NUM_PLAYERS; i++) if ((i < 5 ? 0 : 1) === team) usE = Math.min(usE, v.eta[i]); else themE = Math.min(themE, v.eta[i]);
     const holder = b.owner >= 0 ? b.owner : b.passTo, ours = holder >= 0 ? s.players[holder].team === team : usE < themE + (P.attack ? 0.15 : -0.15);
     P.loose = holder < 0; if (ours !== P.attack) { P.attack = ours; P.since = s.tick; }
@@ -198,7 +197,7 @@ export class BotBrain {
     const v = this.ball; for (let i = 3; i < 13; i++) {
       const h = v.y[i], t = i * STEP; if (h < 0.7 || h > 2.7) continue; const D = dist(v.x[i], v.z[i], p.p[0] + p.v[0] * t * 0.6, p.p[2] + p.v[2] * t * 0.6); if (D > 0.5 + t * 3.5) continue;
       m.strikeT = 0.9; const u = d * v.x[i], shoot = u > 15, clear = u < -14 && space(s, p.team, v.x[i], v.z[i]) < 5; if (!shoot && !clear) return false; if (b.passTo >= 0 && s.players[b.passTo].team === p.team && b.passTo !== p.id && this.plans[p.team].chaser !== p.id) return false;
-      const gx = d * HALF_L, away = Math.sin(p.yaw) * d < -0.2, flair = shoot && h > 1.2 && u > 20 && (away || this.rnd() < 0.35 * CHARS[p.char].agility);
+      const gx = d * HALF_L, away = Math.sin(p.yaw) * d < -0.2, flair = shoot && h > 1.1 && u > 17 && (away || this.rnd() < 0.3 + 0.3 * CHARS[p.char].agility);
       if (shoot) { planShot(s, p, v.x[i], v.z[i], 22, shot); m.ax = gx; m.ay = shot.p > 0 ? shot.y : 1; m.az = shot.p > 0 ? shot.z : 0; } else { m.ax = d * 10; m.ay = 9; m.az = b.p[2] > 0 ? 14 : -14; }
       this.fuzz(m, L); m.held = 3; m.relT = t + 0.12; m.want = i; m.curl = flair && t > 0.2 ? 2 : h > 2.25 ? 1.5 : 0; if (flair) { m.ax = v.x[i] - d * 9; m.ay = 3; m.az = v.z[i]; } return true;   // bicycle: back to goal, eyes on the ball
     }
@@ -243,7 +242,7 @@ export class BotBrain {
       let bonus = (human ? 0.02 + val * 0.45 : 0) + (o.call > 0 ? (human ? 0.12 : 0.012) : 0) + (this.passer === i && s.tick - this.passerT < 150 && !human ? -0.012 : 0); if (human && u > 4 && d * x > d * p.p[0] - 3) bonus += 0.02; if (press < 2.2) bonus += 0.012; if (i % 5 === 0) bonus -= 0.03;
       const shut = this.shut(s, p, x, z), op = clamp(0.35 + open * 0.16, 0.35, 1), g = shut * lane(s, p.team, p.p[0], p.p[2], x, z, passSpeed(D) * 0.92) * 0.97, vg = (g * val * op - (1 - g) * lost * RISK.pass + bonus * (0.3 + 0.7 * g)) * fuzz();
       if (vg > best && g > 0.3) { best = vg; act = Do.Pass; mate = i; }
-      if (D > 9 && open > 2) { const cross = u > 14 && Math.abs(w) > 7 && d * x > 20, l = clamp(0.5 - D * 0.008 + def.control * 0.08, 0.2, 0.5) * (open > 4 ? 1 : 0.6) * shut * shut, vl = (l * val * op * (cross ? 1.25 : 0.86) - (1 - l) * lost * RISK.lob + bonus * 0.6) * fuzz(); if (vl > best) { best = vl; act = Do.Lob; mate = i; } }
+      if (D > 8 && open > 2) { const cross = u > 11 && Math.abs(w) > 6 && d * x > 19, l = cross ? 0.55 * (0.6 + 0.4 * shut) : clamp(0.5 - D * 0.008 + def.control * 0.08, 0.2, 0.5) * (open > 4 ? 1 : 0.6) * shut * shut, vl = (l * val * op * (cross ? 1.5 : 0.8) - (1 - l) * lost * RISK.lob + bonus * 0.6) * fuzz(); if (vl > best) { best = vl; act = Do.Lob; mate = i; } }
     }
     if (act === Do.Dribble && u < -20 && press < 1.7 && m.since > 0.4) { act = Do.Clear; ax = d * 12; az = w > 0 ? 15 : -15; }
     if (act === Do.Dribble && m.since > 7) { act = u > 6 ? Do.Shoot : Do.Clear; ax = act === Do.Shoot ? d * HALF_L : d * 14; ay = 0.5; az = act === Do.Shoot ? 0 : w > 0 ? -8 : 8; want = 0.7; }
