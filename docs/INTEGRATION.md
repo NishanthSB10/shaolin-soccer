@@ -31,5 +31,3 @@ Actions and default keys: `client/src/game/bindings.ts`. Defaults and ranges: `c
 Set `hud.drawsCursor` / `hud.drawsPrompts` to true to replace GAME's fallback wide-camera cursor and training panel.
 
 ## Cross-area bugs
-- **NET** `client/src/net/NetMatch.ts:75` `advance` ignores the paced `dt` and derives `x` (tick + alpha) from `performance.now()` at call time. That moment jitters by 0.5-2 ms with event handling, which is 7-30 % speed wobble per frame at 144 Hz (offline, the paced dt gives 0.1-0.4 %).
-  Suggested: keep `clock += dt * 1000` from the given dt, pull it towards `performance.now()` by about 2 % per frame, jump only if it is off by more than 50 ms, and use `clock` for `wall`.

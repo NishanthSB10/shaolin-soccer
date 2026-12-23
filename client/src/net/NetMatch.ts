@@ -31,7 +31,7 @@ export class NetMatch implements IMatchSession {
   private snaps: [Snapshot, Snapshot]; private which = 0; private pending: Snapshot | null = null; private gotSnap = false;
   private sentLoaded = false; private lastSent = 0; private lastBtn = 0; private lastRecv = now();
   // clock: our tick = wall * 60 + shift
-  private shift = 0; private want = 0; private margins: number[] = []; private sorted: number[] = [];
+  private shift = 0; private want = 0; private rate = 0; private margins: number[] = []; private sorted: number[] = [];
   private clock = now();
   // visual offsets
   private off = new Float64Array(NUM_PLAYERS * 3); private offYaw = new Float64Array(NUM_PLAYERS * 2); private offBall = new Float64Array(3);
@@ -72,8 +72,8 @@ export class NetMatch implements IMatchSession {
 
   advance(frameDt: number, sample: (out: PlayerInput, tick: number) => void): SimEvent[] {
     const ev = this.out; ev.length = 0;
-    // The caller's evenly paced dt drives the motion; the wall clock only corrects its drift (2 % per frame), so event-loop jitter never shows.
-    const t = now(); this.clock += frameDt * 1000; const drift = t - this.clock; this.clock = Math.abs(drift) > 50 ? t : this.clock + drift * 0.02; const dt = Math.min(0.25, frameDt);
+    // The caller's evenly paced dt drives the motion; the wall clock only corrects its drift, about 1 % per frame, so event-loop jitter never shows.
+    const t = now(); this.clock += frameDt * 1000; const drift = t - this.clock; this.clock = Math.abs(drift) > 50 ? t : this.clock + drift * (1 - Math.exp(-frameDt * 1.5)); const dt = Math.min(0.25, frameDt);
     if (!this.sentLoaded) { this.sentLoaded = true; this.link.loaded(); }
     this.stats.ping = this.link.rtt; this.stats.stalled = this.gotSnap && t - this.lastRecv > 350;
     const wall = this.clock / 1000 * TICK_RATE;
@@ -82,13 +82,14 @@ export class NetMatch implements IMatchSession {
       if (!this.gotSnap) { this.gotSnap = true; this.shift = this.want = s.s.tick + this.link.rtt / 1000 * TICK_RATE + 3 - wall; this.rollback(s, Math.floor(wall + this.shift), ev, true); }
       else {
         const e = this.want - this.shift;
-        if (Math.abs(e) > 20) this.shift = this.want;                       // far off (tab was hidden, server hiccup): jump
+        if (Math.abs(e) > 20) { this.shift = this.want; this.rate = 0; }                       // far off (tab was hidden, server hiccup): jump
         const target = Math.floor(wall + this.shift), jump = target > this.tick + 12 || target < this.tick - 2;
         this.rollback(s, jump ? Math.max(s.s.tick, Math.min(target, s.s.tick + MAX_LEAD)) : this.tick, ev, jump);
       }
     }
     if (this.gotSnap) {
-      const e = this.want - this.shift, step = dt * TICK_RATE * 0.06; this.shift += e > step ? step : e < -step ? -step : e; // at most 6 % faster or slower: invisible
+      // Lead control: ease towards the wanted lead, never more than 6 % faster or slower, and let small errors be. The rate itself changes gently, so nothing pulses.
+      const e = this.want - this.shift, rate = Math.abs(e) < 0.7 ? 0 : Math.max(-0.06, Math.min(0.06, e * 0.01)); this.rate += (rate - this.rate) * (1 - Math.exp(-dt * 4)); this.shift += this.rate * dt * TICK_RATE;
       const x = wall + this.shift, limit = this.confirmed.tick + MAX_LEAD, target = Math.min(Math.floor(x), limit);
       let n = Math.min(target - this.tick, 12);
       for (; n > 0; n--) this.predict(sample, ev);
