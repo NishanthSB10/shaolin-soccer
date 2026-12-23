@@ -7,7 +7,7 @@ const ME = 1, MATE = 2, RIVAL = 6, KEEPER = 5;
 interface Lesson { title: string; text: string; setup?: 'rival' | 'toss'; hit?(e: SimEvent): boolean; watch?(t: Training, p: PlayerState, s: MatchState, dt: number): boolean }
 
 export function trainingSetup(char: CharId, name: string, stadium: StadiumId): MatchSetup {
-  return { seed: 7, duration: 600, difficulty: 1, stadium, slots: [...DEFAULT_LINEUP, ...AWAY_LINEUP].map((c, i) => ({ char: i === ME ? char : c, name: i === ME ? name : CHARS[c].name, bot: i === KEEPER })) };
+  return { seed: 7, duration: 600, difficulty: 1, stadium, training: true, slots: [...DEFAULT_LINEUP, ...AWAY_LINEUP].map((c, i) => ({ char: i === ME ? char : c, name: i === ME ? name : CHARS[c].name, bot: i === KEEPER })) };
 }
 export class Training {
   readonly me = ME; prompt: HudPrompt; switchedCam = false; curl = 0;

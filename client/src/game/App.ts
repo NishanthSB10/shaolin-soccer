@@ -1,7 +1,7 @@
 /** OWNER: GAME. Application shell: one frame loop for menu and matches, loading, pause, online flow, settings. */
 import * as THREE from 'three';
 import { AWAY_LINEUP, CHARS, DEFAULT_LINEUP, DT, type CharId, type Difficulty, type Frame, type MatchSetup, type MatchState, type Phase, type PlayerInput, type SimEvent, type StadiumId, type Team } from '@ds/shared';
-import type { IApp, IMatchSession, INet, IStadium, Quality, Settings } from '../contracts';
+import type { IApp, IMatchSession, INet, IPlayers, IStadium, Quality, Settings } from '../contracts';
 import { createAudio } from '../audio'; import * as Net from '../net'; import { Players } from '../players'; import { Engine } from '../render/Engine'; import { createHud, createMenu } from '../ui'; import { createStadium } from '../world';
 import type { Action } from './bindings'; import { Input } from './Input'; import { MatchScene, type Host } from './MatchScene'; import { Overlay, gpuProblem, notice, toast } from './Overlay';
 import { BackgroundTicker, Pacer } from './pacing'; import { Perf } from './Perf'; import { Pose } from './pose'; import { loadSettings, storeSettings } from './settings'; import { Spring } from './spring'; import { Training, trainingSetup } from './Training';
@@ -12,14 +12,14 @@ const offlineNet = (): INet => ({ status: 'off', lobby: null, pid: '', ping: 0, 
 
 export class App implements IApp {
   settings: Settings = loadSettings();
-  audio = createAudio(); net: INet; engine: Engine; players = new Players(); input: Input; overlay: Overlay; perf: Perf;
+  audio = createAudio(); net: INet; engine: Engine; players: IPlayers = new Players(); input: Input; overlay: Overlay; perf: Perf;
   menu: ReturnType<typeof createMenu>; hud: ReturnType<typeof createHud>;
   scene: MatchScene | null = null;
   private state: 'menu' | 'loading' | 'match' = 'menu';
   private run = 0;                                                // bumped by every start / leave: stale async work gives up
   private stadium: IStadium | null = null; private stadiumJob: Promise<unknown> = Promise.resolve(); private stadiumWant: StadiumId = 'dragon';
   private pacer = new Pacer(); private bg = new BackgroundTicker(); private lastFrame = performance.now(); private frozen = false; private hostRef: Host;
-  private menuT = 0; private menuFrame: Frame | null = null; private menuPose = new Pose(); private heroPose = new Pose(); private hero: ReturnType<Players['showcase']> | null = null; private heroKey = ''; private heroSeq = 0; private heroW = new Spring(0, 5);
+  private menuT = 0; private menuFrame: Frame | null = null; private menuPose = new Pose(); private heroPose = new Pose(); private hero: ReturnType<IPlayers['showcase']> | null = null; private heroKey = ''; private heroSeq = 0; private heroW = new Spring(0, 5);
   private ready!: Promise<void>;
 
   constructor(canvas: HTMLCanvasElement, root: HTMLElement) {

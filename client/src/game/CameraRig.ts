@@ -141,8 +141,8 @@ export class CameraRig {
 
     // head bob: one cycle per two strides, amplitude follows speed; silent in the air and during actions
     const run = me.grounded && (me.act === 'move' || me.act === 'charge' || me.act === 'ready') ? smooth(0.8, 7.5, sp) : 0, amp = this.bobAmp.to(run, dt) * S.headBob;
-    this.bobPhase = (this.bobPhase + dt * s.slow * (sp > 0.3 ? 4.2 + sp * 0.72 : 0)) % (Math.PI * 2);
-    const bobY = Math.sin(this.bobPhase * 2) * 0.026 * amp, bobX = Math.sin(this.bobPhase) * 0.02 * amp;
+    if (sp > 0.3) { this.bobPhase += dt * s.slow * Math.PI * sp / (0.62 + 0.135 * sp); this.bobPhase += wrap((me.gait ?? 0) * Math.PI - this.bobPhase) * (1 - Math.exp(-4 * dt)); this.bobPhase = wrap(this.bobPhase); }   // runs on its own clock, pulled towards the real foot plants
+    const bobY = -Math.cos(this.bobPhase * 2) * 0.026 * amp, bobX = Math.sin(this.bobPhase) * 0.02 * amp;
 
     // dribble view: dips towards the ball at your feet, rises again as soon as you charge, look up, or focus
     const b = s.ball, near = Math.hypot(b.p[0] - me.p[0], b.p[2] - me.p[2]) < 2 && b.p[1] < me.p[1] + 0.7 && (b.owner === id || (b.owner < 0 && b.lastTouch === id));
