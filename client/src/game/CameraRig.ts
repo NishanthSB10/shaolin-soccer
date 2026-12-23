@@ -25,11 +25,11 @@ export class CameraRig {
   private wideT = 0;                                              // 0 first .. 1 wide (linear time)
   private fpYaw = 0; private fpPitch = 0;
   private off = new Spring3(7); private offY = 7; private bobPhase = 0; private bobAmp = new Spring(0, 7);
-  private roll = new Spring(0, 8); private fov = new Spring(0, 6); private zoomS = new Spring(1, 6);
+  private roll = new Spring(0, 8); private fov = new Spring(0, 6); private zoomS = new Spring(1, 6); private zoomA = new Spring(1, 6);
   private dip = new Bounce(17, 0.75); private inX = new Bounce(24, 0.9); private inZ = new Bounce(24, 0.9); private bvx = 0; private bvy = 0; private bvz = 0; private lastY = 0; private pushX = new Spring(0, 22); private pushZ = new Spring(0, 22); private sweep = 0; private nod = new Bounce(20, 0.55); private tilt = new Bounce(13, 0.45); private punch = new Bounce(14, 0.6);
   private drib = new Spring(0, 5.5); private dribHold = 0; private lookIdle = 0;
   private fy = new Spring(0, 11); private fp2 = new Spring(0, 8); private focusK = new Spring(0, 14); private focusOn = false;
-  private aimAt = new Spring3(7); private focus = new Spring3(4.6); private wideInit = false;
+  private aimAt = new Spring3(9); private focus = new Spring3(6.5); private wideInit = false;
   private kind: Cine = 'none'; private cineT = 0; private cineW = 0; private cineGoal = 0; private who = -1; private skipped = false; private side = 1; private wS = new Spring(0); private wayW = { d: NaN }; private wayC = { d: NaN }; private wayI = { d: NaN }; private wayP = { d: NaN }; private orbit = 0; private az = 0;
   private lastX = 0; private lastZ = 0; private fresh = true;
   private eye = new THREE.Vector3(); private tmp = new THREE.Vector3(); private ray = new THREE.Vector3(); private e = new THREE.Euler();
@@ -179,15 +179,25 @@ export class CameraRig {
   }
 
   // -------------------------------------------------------------------------------------------- wide broadcast
+  /** Low side-line camera with a longish lens. s = 1 is tight play; s grows until you and the ball both fit. The point of interest sits below the middle, so the stands show at the top. */
+  private place(w: Pose, s: number, fx: number, fy: number, fz: number) {
+    const d = 16.5 * Math.pow(s, 0.9), h = 8.3 * Math.pow(s, 0.45), z = 36.5 - 2 * Math.log1p(Math.exp((36.5 - fz - d) / 2)); w.fov = 33 + 16 * clamp((s - 1) / 1.7, -0.1, 1);
+    w.p.set(fx * 0.95, h + fy, z); const a = Math.atan2(h - 0.9, z - fz) - Math.atan(0.24 * Math.tan((w.fov * Math.PI) / 360)); w.look(Math.atan2(fx - w.p.x, fz - z), -a);
+  }
+  /** Are both points comfortably inside the picture? */
+  private fits(w: Pose, x: number, y: number, z: number) {
+    const t = Math.tan((w.fov * Math.PI) / 360), v = this.tmp.set(x, y, z).sub(w.p).applyQuaternion(this.q2.copy(w.q).invert()); if (v.z > -1) return false;
+    const nx = v.x / -v.z / t / this.engine.camera.aspect, ny = v.y / -v.z / t; return Math.abs(nx) < 0.8 && ny > -0.74 && ny < 0.72;
+  }
   private wide(f: Frame, dt: number, hasMe: boolean) {
-    const s = f.state, b = s.ball, me = hasMe ? s.players[f.me] : null, inp = this.input;
-    const bx = b.p[0] + clamp(b.v[0] * 0.28, -5, 5), bz = b.p[2] + clamp(b.v[2] * 0.2, -3, 3), k = me ? 0.45 : 0;
-    const mx = me ? me.p[0] + Math.sin(inp.yaw) * 2.5 : 0, mz = me ? me.p[2] + Math.cos(inp.yaw) * 1.5 : 0, spread = me ? Math.hypot(b.p[0] - me.p[0], (b.p[2] - me.p[2]) * 1.5) : 10;
-    const tx = clamp(mix(bx, mx, k), -HALF_L + 5, HALF_L - 5), tz = clamp(mix(bz, mz, k), -HALF_W + 5, HALF_W - 4), auto = 1.14 + 0.3 * smooth(14, 46, spread);
-    if (!this.wideInit) { this.wideInit = true; this.focus.set(tx, 0, tz); this.aimAt.set(tx, 0, tz); this.zoomS.set(this.zoom * auto); }
-    const a = this.aimAt; a.to(tx, Math.min(b.p[1], 6) * 0.25, tz, dt); this.focus.to(a.x.x, a.y.x, a.z.x, dt);      // two springs in a row: no jerk when the ball is struck
-    const z = this.zoomS.to(this.zoom * auto, dt, 3), w = this.wd, fx = this.focus.x.x, fz = this.focus.z.x;
-    w.p.set(fx * 0.86, 3 + 11.5 * z, fz * 0.55 + 6 + 17.5 * z); w.fov = 40; w.lookAt(fx, 0.6 + this.focus.y.x, fz - 0.8);
+    const s = f.state, b = s.ball, me = hasMe ? s.players[f.me] : null, inp = this.input, w = this.wd, live = s.phase === 'play' || s.phase === 'golden';
+    const lx = b.p[0] + clamp(b.v[0] * 0.3, -6, 6), lz = b.p[2] + clamp(b.v[2] * 0.2, -3, 3), bx = clamp(lx, -HALF_L, HALF_L), bz = clamp(lz, -HALF_W, HALF_W), by = clamp(b.p[1], 0, 7);
+    const mx = me ? me.p[0] + (live ? Math.sin(inp.yaw) * 2 : 0) : bx, mz = me ? me.p[2] + (live ? Math.cos(inp.yaw) : 0) : bz, mid = me ? 0.5 : 0;
+    const tx = clamp(mix(bx, mx, mid), -HALF_L + 3, HALF_L - 3), tz = clamp(mix(bz, mz, mid), -HALF_W + 3, HALF_W - 4);
+    let z = 0.95; for (; z < 3; z += 0.08) { this.place(w, z, tx, 0, tz); if (this.fits(w, b.p[0], by, b.p[2]) && this.fits(w, bx, 0, bz) && (!me || (this.fits(w, me.p[0], me.p[1], me.p[2]) && this.fits(w, me.p[0], me.p[1] + 1.8, me.p[2])))) break; }
+    z *= this.zoom; if (!this.wideInit) { this.wideInit = true; this.focus.set(tx, 0, tz); this.aimAt.set(tx, 0, tz); this.zoomS.set(z); this.zoomA.set(z); }
+    const a = this.aimAt; a.to(tx, by * 0.12, tz, dt); this.focus.to(a.x.x, a.y.x, a.z.x, dt);      // two springs in a row: no jerk when the ball is struck
+    const za = this.zoomA.to(z, dt, z > this.zoomA.x ? 8 : 2); this.place(w, this.zoomS.to(za, dt, 8), this.focus.x.x, this.focus.y.x, this.focus.z.x);
     inp.camYaw = WIDE_YAW;
     if (me && this.mode === 'wide') this.cursorAim(me.p[0], me.p[2], w);
   }
