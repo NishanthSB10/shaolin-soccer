@@ -1,0 +1,6 @@
+export async function lineup({ page, log, save }) {
+  log(await page.evaluate(() => { const L = __lab; L.clear(); const W = 300, H = 520; L.begin(6, 2, W, H); let r = ''; for (let i = 0; i < 6; i++) { L.clear(); L.add(i, i % 2, i === 5, [7, 4, 10, 9, 11, 1][i]); L.step(30); const h = L.chars[i].height; r += L.shot(W * 1.5, H * 1.5, [1.2, 1.25, 4.6], [0, h * .5, 0], 26) + '; '; L.tile(L.chars[i].name, W, H); } for (let i = 0; i < 6; i++) { L.clear(); L.add(i, i % 2, i === 5, [7, 4, 10, 9, 11, 1][i]); L.step(30); const h = L.chars[i].height; L.shot(W * 1.5, H * 1.5, [.42, h - .05, 1.05], [0, h - .17, 0], 30); L.tile('', W, H); } return r; })); await save('lineup');
+}
+export async function gaits({ page, save, log }) {
+  log(await page.evaluate(() => { const L = __lab, W = 200, H = 260, n = 9; const S = [['walk', 1.4, 0], ['jog', 3.4, 0], ['run', 5.6, 0], ['sprint', 8.6, 0], ['back', 4.2, Math.PI], ['strafe', 5, 1.4], ['diag', 5.4, .8]]; L.begin(n, S.length, W, H); L.clear(); L.add(0, 0); const p = L.P[0]; for (const [nm, v, a] of S) { p.p = [0, 0, 0]; p.v = [Math.sin(a) * v, 0, Math.cos(a) * v]; p.body = p.yaw = 0; L.step(90); for (let i = 0; i < n; i++) { L.step(3); L.shot(W * 1.5, H * 1.5, [p.p[0] + 4.2, 1.2, p.p[2] + 1.2], [p.p[0], .92, p.p[2]], 28); L.tile(nm + ' ' + i, W, H); } } return 'ok'; })); await save('gaits');
+}
