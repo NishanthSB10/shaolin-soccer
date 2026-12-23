@@ -14,7 +14,7 @@ export const ACT: Record<Act, ActDef> = {
   move: A(INF, -1, -1, 0, 1), ready: A(INF, -1, -1, 0, 0), celebrate: A(INF, -1, -1, 0, 0.7), dejected: A(INF, -1, -1, 0, 0.4),
   kick: A(0.5, 0.1, 0.1, 0.26, 0.8), pass: A(0.38, 0.07, 0.07, 0.18, 0.92), lob: A(0.44, 0.09, 0.09, 0.24, 0.85),
   volley: A(0.55, 0.12, 0.12, 0.32, 0.7), bicycle: A(0.95, 0.2, 0.2, 0.8, 0.5), header: A(0.5, 0.12, 0.12, 0.28, 0.8),
-  trap: A(0.22, 0, 0, 0, 0.95), charge: A(INF, -1, -1, 0, 0.88),
+  trap: A(0.22, 0, 0, 0, 0.95), charge: A(INF, -1, -1, 0, 0.96),
   tackle: A(0.46, 0.05, 0.27, 0.36, 0), slide: A(0.98, 0.03, 0.56, 0.86, 0), skill: A(0.44, -1, -1, 0.34, 0),
   jump: A(INF, -1, -1, 0, 1), windstep: A(0.45, -1, -1, 0, 1), wallrun: A(INF, -1, -1, 0, 1), fall: A(INF, -1, -1, 0, 1), land: A(0.2, -1, -1, 0, 0.85),
   stagger: A(0.45, -1, -1, 0.45, 0.25), knockdown: A(INF, -1, -1, INF, 0), getup: A(0.5, -1, -1, 0.42, 0.15),

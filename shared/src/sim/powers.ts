@@ -174,7 +174,7 @@ export function powerContacts(c: Ctx, near: Int8Array, nn: number) {
     const S = SHOT[b.power as Kind]; if (d > S.r + 0.25 || y > height(p) + S.r * 0.6 || y < -S.r - 0.2 || p.act === 'knockdown') continue;
     if (p.immune > 0) { b.hits |= 1 << p.id; continue; }                                             // slipped past it
     b.hits |= 1 << p.id; b.powV *= 0.9; b.aim[1] = Math.max(BALL_R, b.aim[1] + (b.power === 'quake' ? 0.5 : 1.1) * noise(s)); b.aim[2] += 1.7 * noise(s); const sd = Math.sign(-b.v[2] * -dx + b.v[0] * -dz) || 1, h = hyp(b.v[0], b.v[2]) || 1;
-    knock(c, p, b.v[0] / h - b.v[2] / h * sd * 0.7, b.v[2] / h + b.v[0] / h * sd * 0.7, 9, 4.5); let m = b.hits, cnt = 0; while (m) { cnt += m & 1; m >>= 1; }
+    knock(c, p, b.v[0] / h - b.v[2] / h * sd * 0.7, b.v[2] / h + b.v[0] / h * sd * 0.7, b.power === 'dragon' || b.power === 'palm' ? 11 : 9, 5.2); let m = b.hits, cnt = 0; while (m) { cnt += m & 1; m >>= 1; }
     if (cnt >= S.bodies) { endPower(c); b.v[0] *= 0.35; b.v[2] *= 0.35; b.v[1] = 5; touchBy(c, p.id); b.shotT = 0; return; }
   }
 }

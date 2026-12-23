@@ -86,7 +86,8 @@ function reachable(c: Ctx, p: PlayerState, kind: number): Act | null {
 }
 /** Start swinging: commits aim now, the ball leaves at ACT[act].contact. */
 function startStrike(c: Ctx, p: PlayerState, act: Act, kind: number, charge: number) {
-  const foot = rand(c.s) < 0.75 ? 0 : 1, holding = c.s.ball.owner === p.id;
+  // the foot on the ball's side, or whichever leg is already swinging through
+  const b = c.s.ball, side = -(b.p[0] - p.p[0]) * Math.cos(p.yaw) + (b.p[2] - p.p[2]) * Math.sin(p.yaw), foot = side > 0.1 ? 0 : side < -0.1 ? 1 : p.gait < 1 ? 0 : 1, holding = b.owner === p.id;
   setAct(p, act, foot); p.actDir = p.yaw; p.aimP = p.pitch; p.bufK = kind; p.bufC = charge; p.buf = 0; p.arm = 0; p.charge = charge; p.curl = 0;
   if (!holding) { gain(c, p, false); }
   if (act === 'header' && p.grounded && c.s.ball.p[1] > height(p) + 0.05) { p.v[1] = 3.2; p.grounded = false; }
@@ -172,7 +173,6 @@ export function act(c: Ctx, p: PlayerState, n: PlayerInput) {
     if (n.btn & BTN.SHOOT || rel & BTN.SHOOT) {
       if (p.act !== 'charge' && p.grounded) setAct(p, 'charge');
       p.charge = Math.min(1, p.charge + dt / KICK.chargeTime);
-      p.gait = p.gait;
     }
     if (rel & BTN.SHOOT) { p.arm = 0; p.buf = KICK.buffer; p.bufK = 1; p.bufC = p.charge; }
     else {
@@ -187,6 +187,7 @@ export function act(c: Ctx, p: PlayerState, n: PlayerInput) {
     const k = press & BTN.PASS ? 2 : 3; let coming = has || b.passTo === p.id || (b.owner < 0 && hyp(b.p[0] - p.p[0], b.p[2] - p.p[2]) < 4.5);
     if (coming) { p.buf = KICK.buffer; p.bufK = k; p.bufC = 0.5; p.arm = 0; p.charge = 0; if (p.act === 'charge') setAct(p, 'move'); } else p.call = 1.6;
   }
+  if (n.btn & (BTN.PASS | BTN.LOB) && p.buf > 0 && p.bufK > 1 && b.passTo === p.id) p.buf = Math.max(p.buf, 0.12);      // button kept down: play it first time whenever it arrives
   if (p.buf > 0 && free) { const a = reachable(c, p, p.bufK); if (a) { startStrike(c, p, a, p.bufK, p.bufC); return; } }
   if (p.act === 'charge' && !p.arm && p.buf <= 0) { setAct(p, 'move'); p.charge = 0; }
 

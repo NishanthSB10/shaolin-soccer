@@ -112,9 +112,9 @@ function net(c: Ctx, b: BallState, sx: number, h: number, keepIn: boolean) {
   const p = b.p, v = b.v, give = 0.35; let touched = 0;
   const px = p[0] * sx - (HALF_L + GOAL_DEPTH - R), sz = p[2] < 0 ? -1 : 1, pz = p[2] * sz - (GOAL_HALF_W - R), py = p[1] - (GOAL_H - R);
   const damp = Math.exp(-26 * h);
-  if (px > 0) { const o = v[0] * sx; if (o > 3) bounceEv(c, 'net', -sx, 0, 0, o); v[0] = (o - 420 * px * h) * (o > 0 ? damp : 0.9) * sx; if (px > give) { p[0] = sx * (HALF_L + GOAL_DEPTH - R + give); if (v[0] * sx > 0) v[0] = 0; } touched = 1; }
-  if (pz > 0) { const o = v[2] * sz; if (o > 3) bounceEv(c, 'net', 0, 0, -sz, o); v[2] = (o - 420 * pz * h) * (o > 0 ? damp : 0.9) * sz; if (pz > give) { p[2] = sz * (GOAL_HALF_W - R + give); if (v[2] * sz > 0) v[2] = 0; } touched = 1; }
-  if (py > 0) { if (v[1] > 3) bounceEv(c, 'net', 0, -1, 0, v[1]); v[1] = (v[1] - 420 * py * h) * (v[1] > 0 ? damp : 0.9); if (py > give) { p[1] = GOAL_H - R + give; if (v[1] > 0) v[1] = 0; } touched = 1; }
+  if (px > 0) { const o = v[0] * sx; if (o > 3 && px <= o * h * 1.01) bounceEv(c, 'net', -sx, 0, 0, o); v[0] = (o - 420 * px * h) * (o > 0 ? damp : 0.9) * sx; if (px > give) { p[0] = sx * (HALF_L + GOAL_DEPTH - R + give); if (v[0] * sx > 0) v[0] = 0; } touched = 1; }
+  if (pz > 0) { const o = v[2] * sz; if (o > 3 && pz <= o * h * 1.01) bounceEv(c, 'net', 0, 0, -sz, o); v[2] = (o - 420 * pz * h) * (o > 0 ? damp : 0.9) * sz; if (pz > give) { p[2] = sz * (GOAL_HALF_W - R + give); if (v[2] * sz > 0) v[2] = 0; } touched = 1; }
+  if (py > 0) { if (v[1] > 3 && py <= v[1] * h * 1.01) bounceEv(c, 'net', 0, -1, 0, v[1]); v[1] = (v[1] - 420 * py * h) * (v[1] > 0 ? damp : 0.9); if (py > give) { p[1] = GOAL_H - R + give; if (v[1] > 0) v[1] = 0; } touched = 1; }
   if (touched) { const d = Math.exp(-7 * h); v[0] *= d; v[2] *= d; b.w[0] *= d; b.w[1] *= d; b.w[2] *= d; }
   if (keepIn && p[0] * sx < HALF_L + 0.3 && v[0] * sx < 0) { v[0] *= -0.2; }
 }

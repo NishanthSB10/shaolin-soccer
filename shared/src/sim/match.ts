@@ -77,7 +77,7 @@ export class Match {
       if (frozen) { p.actT += dt; if (n.btn & 1 && !(p.prevBtn & 1)) p.arm = 1; p.prevBtn = n.btn; continue; }
       tickAct(c, p);
       if (live) {
-        p.chi = Math.min(100, p.chi + dt * (s.phase === 'golden' ? 3 : 1.15));
+        p.chi = Math.min(100, p.chi + dt * (s.phase === 'golden' ? 3 : 1.3));
         if (!(powerAct(c, p, n) || (p.slot === 0 && keeperAct(c, p, n)))) act(c, p, n);
       } else idle(s, p, n);
       movePlayer(c, p, n, b.owner === i);

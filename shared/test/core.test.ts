@@ -4,10 +4,10 @@ import { solveKick, solveLob, aero } from '../src/sim/ball';
 import { BTN, ballTo, hash, inp, lab, monkey, run, sane, setup } from './util';
 const hyp = Math.hypot;
 
-test('determinism and rollback resimulation', () => {
-  const a = new Match(setup({ duration: 60 })), b = new Match(setup({ duration: 60 })), fa = monkey(3), rec: any[] = [];
+for (const training of [false, true]) test('determinism and rollback resimulation' + (training ? ', powers all the time' : ''), () => {
+  const a = new Match(setup({ duration: 60, training })), b = new Match(setup({ duration: 60, training })), fa = monkey(3), rec: any[] = [];
   for (let i = 0; i < 1500; i++) { const ins: any[] = []; fa(i, ins, a.state); rec.push(ins); const ea = JSON.stringify(a.step(ins)), eb = JSON.stringify(b.step(ins)); if (i % 50 === 0) assert.equal(hash(a.state), hash(b.state)); assert.equal(ea, eb); }
-  const c = new Match(setup({ duration: 60 })); let snap: any, from = 0;
+  const c = new Match(setup({ duration: 60, training })); let snap: any, from = 0;
   for (let i = 0; i < 1500; i++) { if (i % 97 === 0) { if (snap) { const now = hash(c.state); c.restore(JSON.parse(JSON.stringify(snap))); for (let k = from; k < i; k++) c.step(rec[k]); assert.equal(hash(c.state), now, 'resim ' + i); } snap = c.snapshot(); from = i; } c.step(rec[i]); }
   assert.equal(hash(c.state), hash(a.state)); const e = emptyState(); copyState(e, a.state); assert.equal(hash(e), hash(a.state));
 });
@@ -71,6 +71,10 @@ test('passes reach a running team-mate; lobs land on him', () => {
       run(m, 200, (i, ins) => { ins[1] = inp({ yaw: Math.atan2(q.p[0] + 8, q.p[2]) + 0.15, btn: i > 20 && i < 26 ? k : 0 }); ins[2] = inp({ yaw: a, mz: mv ? 1 : 0, btn: mv > 1 ? BTN.SPRINT : 0 }); if (b.owner === 2) { got++; b.owner = -9; } if (b.owner === -9) { b.owner = -9; } if (got > n) got = n; if (b.owner === -9) ballTo(m, [-30, .11, 21]); }); }
     assert.ok(got / n > 0.75, `pass ${k}: ${got}/${n}`); console.log(k === BTN.PASS ? 'pass' : 'lob', got, n); }
 });
+test('one-touch pass: button held while the ball is on its way', () => {
+  const m = lab({ 1: [-10, 0], 2: [5, 0], 3: [8, 12] }, 3), b = m.state.ball; ballTo(m, [-9.4, .11, 0]); const ev = run(m, 200, (i, ins) => { ins[1] = inp({ yaw: Math.PI / 2, btn: i > 10 && i < 14 ? BTN.PASS : 0 }); ins[2] = inp({ yaw: Math.atan2(3, 12), btn: i > 30 && b.passTo !== 3 ? BTN.PASS : 0 }); });
+  const k = ev.filter(e => e.t === 'kick') as any[]; assert.equal(k[1]?.who, 2); assert.equal(k[1].kind, 'pass'); assert.ok(!ev.some(e => e.t === 'touch' && e.who === 2), 'no trap in between'); assert.equal(b.owner, 3);
+});
 test('tackles take the ball, slides floor people, dodge beats tackle', () => {
   let m = lab({ 1: [0, 0], 6: [2.0, 0] }, 1); ballTo(m, [0.6, .11, 0]); let ev = run(m, 40, (i, ins) => { ins[6] = inp({ yaw: -Math.PI / 2, mz: i > 5 ? 1 : 0, btn: i === 8 ? BTN.TACKLE : 0 }); }); assert.ok(ev.some(e => e.t === 'steal' && e.who === 6), 'poke');
   m = lab({ 1: [0, 0], 6: [6, 0] }, 1); ballTo(m, [0.6, .11, 0]); ev = run(m, 70, (i, ins) => { ins[6] = inp({ yaw: -Math.PI / 2, mz: 1, btn: BTN.SPRINT | (i === 30 ? BTN.TACKLE : 0) }); }); assert.ok(ev.some(e => e.t === 'tackle' && e.hit === 1 && e.heavy), 'slide'); assert.ok(['knockdown', 'getup'].includes(m.state.players[1].act), m.state.players[1].act);
@@ -88,5 +92,5 @@ test('rules: intro, kickoff, goal, reset, end, golden', () => {
 });
 test('step cost', () => {
   const m = new Match(setup({ duration: 9999 })), f = monkey(5), recs: any[] = []; for (let i = 0; i < 6000; i++) { const ins: any[] = []; f(i, ins, undefined); recs.push(ins); } for (let i = 0; i < 6000; i++) m.step(recs[i]);
-  const t = performance.now(); for (let i = 0; i < 6000; i++) m.step(recs[i]); const ms = (performance.now() - t) / 6000; const t2 = performance.now(); for (let i = 0; i < 6000; i++) m.snapshot(); const cs = (performance.now() - t2) / 6000; console.log('step ms', ms.toFixed(4), 'snapshot ms', cs.toFixed(4)); assert.ok(ms < 0.15);
+  const cpu = () => { const u = process.cpuUsage(); return (u.user + u.system) / 1000; }; const t = cpu(); for (let i = 0; i < 6000; i++) m.step(recs[i]); const ms = (cpu() - t) / 6000, t2 = cpu(); for (let i = 0; i < 6000; i++) m.snapshot(); const cs = (cpu() - t2) / 6000; console.log('step ms', ms.toFixed(4), 'snapshot ms', cs.toFixed(4)); assert.ok(ms < 0.15);
 });
