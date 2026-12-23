@@ -1,13 +1,12 @@
 /** Every in-match camera: first person, wide broadcast, and the short cinematic moments. Runs once per rendered frame on interpolated state. */
 import * as THREE from 'three';
-import { EYE_H, GOAL_DEPTH, GOAL_H, GOAL_HALF_W, HALF_L, HALF_W, type CamMode, type Frame, type SimEvent } from '@ds/shared';
+import { EYE_H, FLOW, GOAL_DEPTH, GOAL_H, GOAL_HALF_W, HALF_L, HALF_W, type CamMode, type Frame, type SimEvent } from '@ds/shared';
 import type { IEngine, IPlayerView, Settings } from '../contracts';
 import type { Input } from './Input';
 import { Pose, vfov } from './pose';
 import { Bounce, Spring, Spring3, clamp, mix, smooth, wrap } from './spring';
 
-export const INTRO_FALLBACK = 4;                                  // s, when the sim does not tell how long the intro lasts
-const WIDE_YAW = Math.PI, SWITCH = 0.6;                           // the broadcast camera sits on the +Z side and looks to -Z
+const WIDE_YAW = Math.PI, SWITCH = 0.7;                           // the broadcast camera sits on the +Z side and looks to -Z
 type Cine = 'none' | 'intro' | 'power' | 'fall' | 'goal' | 'end';
 
 export class CameraRig {
@@ -18,7 +17,6 @@ export class CameraRig {
   cinematic = false;
   /** the local player's head must be hidden */
   headHidden = true;
-  introLen = INTRO_FALLBACK;
   zoom = 1;
   /** Set on hard cuts, so that tests can tell a cut from a hiccup. */
   cuts = 0;
@@ -28,11 +26,11 @@ export class CameraRig {
   private fpYaw = 0; private fpPitch = 0;
   private off = new Spring3(7); private offY = 7; private bobPhase = 0; private bobAmp = new Spring(0, 7);
   private roll = new Spring(0, 8); private fov = new Spring(0, 6); private zoomS = new Spring(1, 6);
-  private dip = new Bounce(15, 0.5); private nod = new Bounce(20, 0.55); private tilt = new Bounce(13, 0.45); private punch = new Bounce(14, 0.6);
+  private dip = new Bounce(17, 0.75); private inX = new Bounce(24, 0.9); private inZ = new Bounce(24, 0.9); private bvx = 0; private bvy = 0; private bvz = 0; private lastY = 0; private nod = new Bounce(20, 0.55); private tilt = new Bounce(13, 0.45); private punch = new Bounce(14, 0.6);
   private drib = new Spring(0, 5.5); private dribHold = 0; private lookIdle = 0;
   private fy = new Spring(0, 11); private fp2 = new Spring(0, 8); private focusK = new Spring(0, 14); private focusOn = false;
   private aimAt = new Spring3(7); private focus = new Spring3(4.6); private wideInit = false;
-  private kind: Cine = 'none'; private cineT = 0; private cineW = 0; private cineGoal = 0; private who = -1; private skipped = false; private side = 1; private orbit = 0;
+  private kind: Cine = 'none'; private cineT = 0; private cineW = 0; private cineGoal = 0; private who = -1; private skipped = false; private side = 1; private orbit = 0; private az = 0;
   private lastX = 0; private lastZ = 0; private fresh = true;
   private eye = new THREE.Vector3(); private tmp = new THREE.Vector3(); private ray = new THREE.Vector3(); private e = new THREE.Euler();
 
@@ -59,8 +57,7 @@ export class CameraRig {
     const me = f.me;
     switch (e.t) {
       case 'kick': if (e.who === me) { const k = e.kind === 'pass' || e.kind === 'lob' || e.kind === 'throw' ? 0.35 : 0.5 + 0.5 * clamp(e.power, 0, 1); this.nod.hit(-0.75 * k); this.punch.hit(38 * k); } break;
-      case 'land': if (e.who === me) { const s = clamp(e.speed, 0, 14); this.dip.hit(-0.2 * s); this.nod.hit(-0.04 * s); } break;
-      case 'jump': if (e.who === me) this.dip.hit(e.wind ? 0.5 : 0.25); break;
+      case 'land': if (e.who === me) { const s = clamp(e.speed, 0, 16); this.nod.hit(-0.05 * s); } break;
       case 'tackle': if (e.hit === me) { const p = f.state.players[me]; const s = Math.sign(Math.sin(wrap(Math.atan2(e.p[0] - p.p[0], e.p[2] - p.p[2]) - p.yaw))) || 1; this.tilt.hit(s * (e.heavy ? 1.1 : 0.6)); } break;
       case 'powerup': if (e.who === me) { this.side = Math.random() < 0.5 ? -1 : 1; this.start('power', me); } break;
       case 'power': if (e.who === me) { this.punch.hit(70); this.nod.hit(-0.6); } break;
@@ -98,8 +95,12 @@ export class CameraRig {
     if (me) {
       const dx = me.p[0] - this.lastX, dz = me.p[2] - this.lastZ, tele = dx * dx + dz * dz > 4;
       views[f.me].eye(this.eye); const ox = this.eye.x - me.p[0], oy = this.eye.y - me.p[1], oz = this.eye.z - me.p[2];
-      if (this.fresh || tele) { this.off.set(ox, oy, oz); this.fpYaw = inp.yaw; this.fpPitch = inp.pitch; if (tele && !this.fresh) this.cuts++; }
-      this.lastX = me.p[0]; this.lastZ = me.p[2];
+      if (this.fresh || tele) { this.bvx = me.v[0]; this.bvy = me.v[1]; this.bvz = me.v[2]; this.dip.x = this.dip.v = this.inX.x = this.inX.v = this.inZ.x = this.inZ.v = 0; this.off.set(ox, oy, oz); this.fpYaw = inp.yaw; this.fpPitch = inp.pitch; if (tele && !this.fresh) this.cuts++; }
+      // inertia: the head keeps the speed it had and catches up with the body over ~0.1 s, so landings, tackles and 60 Hz velocity steps never jolt the view
+      else if (dt > 1e-5) {
+        const vx = dx / dt, vy = (me.p[1] - this.lastY) / dt, vz = dz / dt; this.inX.v -= vx - this.bvx; this.inZ.v -= vz - this.bvz; this.dip.v -= (vy - this.bvy) * (vy > 1 && vy > this.bvy ? 0.5 : 1); this.bvx = vx; this.bvy = vy; this.bvz = vz;
+      }
+      this.lastX = me.p[0]; this.lastY = me.p[1]; this.lastZ = me.p[2];
       this.ballFocus(f, dt);
       this.first(f, dt, ox, oy, oz, base, S);
     }
@@ -156,8 +157,8 @@ export class CameraRig {
     const down = me.act === 'knockdown' || me.act === 'getup'; if (down) roll = 0.16 * (me.actVar < 0 ? -1 : 1);
     const r = this.roll.to(roll, dt) + this.tilt.step(dt) * 0.9 - bobX * 0.35;
 
-    const dip = this.dip.step(dt), nod = this.nod.step(dt), pun = this.punch.step(dt);
-    let x = me.p[0] + this.off.x.x - cy * bobX - sy * 0.16 * dr, y = me.p[1] + this.off.y.x + bobY + clamp(dip, -0.4, 0.2) + 0.05 * dr, z = me.p[2] + this.off.z.x + sy * bobX - cy * 0.16 * dr;
+    const ix = clamp(this.inX.step(dt), -0.3, 0.3), iz = clamp(this.inZ.step(dt), -0.3, 0.3), dip = this.dip.step(dt), nod = this.nod.step(dt), pun = this.punch.step(dt);
+    let x = me.p[0] + ix + this.off.x.x - cy * bobX - sy * 0.16 * dr, y = me.p[1] + this.off.y.x + bobY + clamp(dip, -0.55, 0.25) + 0.05 * dr, z = me.p[2] + iz + this.off.z.x + sy * bobX - cy * 0.16 * dr;
 
     // keep the lens out of other bodies, posts, the net and the ground
     for (let i = 0; i < s.players.length; i++) {
@@ -209,8 +210,8 @@ export class CameraRig {
     if (this.kind === 'none' && me && me.act === 'knockdown' && this.mode === 'first' && S.cinematics !== false) this.start('fall', f.me);
     this.cineT += dt; const t = this.cineT, who = this.who >= 0 ? s.players[this.who] : null;
     switch (this.kind) {
-      case 'intro': {                                             // one long swoop over the pitch that lands inside your own head
-        on = s.phase === 'intro' && !this.skipped; tout = 0.7; const u = clamp(s.phaseT / this.introLen, 0, 1), k = smooth(0, 1, u), h = 1 - k, o = this.out, dir = me && me.team ? -1 : 1;
+      case 'intro': {                                             // one long swoop over the pitch that lands inside your own head while the kick-off counts down
+        const past = s.phase === 'intro' ? s.phaseT : s.phase === 'kickoff' ? FLOW.intro + s.phaseT : 99, u = clamp(past / (FLOW.intro + 0.8), 0, 1); on = u < 1 && !this.skipped; tout = 0.5; const k = smooth(0, 1, u), h = 1 - k, o = this.out, dir = me && me.team ? -1 : 1;
         const a0 = h * h * h, a1 = 3 * h * h * k, a2 = 3 * h * k * k, a3 = k * k * k, fx = me ? Math.sin(this.fpYaw) : 0, fz = me ? Math.cos(this.fpYaw) : -1;
         c.p.set(a0 * dir * 27 + a1 * dir * 6 + a2 * (o.p.x - fx * 7) + a3 * o.p.x, a0 * 15 + a1 * 11 + a2 * (o.p.y + 1.6) + a3 * o.p.y, a0 * -19 + a1 * 20 + a2 * (o.p.z - fz * 7) + a3 * o.p.z);
         const lx = -dir * 12 * h; c.lookAt(lx, 1.5 + 5 * h, 6 * h); c.q.slerp(o.q, smooth(0.5, 0.98, u)); c.fov = mix(50, o.fov, k); break;
@@ -227,12 +228,12 @@ export class CameraRig {
       }
       case 'goal': {                                              // see the ball hit the net first, then cut to the scorer
         on = s.phase === 'goal' && t > 1.15 && !this.skipped && who !== null; cut = true; if (!who || !on) { if (t > 1.2 || this.skipped) break; } if (!who) break;
-        this.orbit += dt * 0.32; const a = who.body + this.orbit, d = 3.6 + 0.9 * Math.sin(t * 0.4), v = views[this.who].bone('chest', this.tmp); this.ch.to(v.x, v.y, v.z, dt, t < 1.2 ? 1e3 : 6);
+        if (this.cineW === 0) this.az = who.body; this.orbit += dt * 0.32; const a = this.az + this.orbit, d = 3.6 + 0.9 * Math.sin(t * 0.4), v = views[this.who].bone('chest', this.tmp); this.ch.to(v.x, v.y, v.z, dt, t < 1.2 ? 1e3 : 6);
         c.p.set(this.ch.x.x + Math.sin(a) * d, Math.max(0.35, this.ch.y.x - 0.35 + 0.25 * t), this.ch.z.x + Math.cos(a) * d); c.lookAt(this.ch.x.x, this.ch.y.x + 0.15, this.ch.z.x); c.fov = 46; break;
       }
       case 'end': {
-        on = s.phase === 'end' && t > 1.6 && who !== null; cut = true; if (!who) break; this.orbit += dt * 0.16; const v = views[this.who].bone('chest', this.tmp); this.ch.to(v.x, v.y, v.z, dt, t < 1.65 ? 1e3 : 5);
-        const a = who.body + this.orbit, d = 4.6 + 1.6 * smooth(2, 9, t); c.p.set(this.ch.x.x + Math.sin(a) * d, 1.1 + 0.9 * smooth(2, 9, t), this.ch.z.x + Math.cos(a) * d); c.lookAt(this.ch.x.x, this.ch.y.x + 0.1, this.ch.z.x); c.fov = 44; break;
+        on = s.phase === 'end' && t > 1.6 && who !== null; cut = true; if (!who) break; if (this.cineW === 0) this.az = who.body; this.orbit += dt * 0.16; const v = views[this.who].bone('chest', this.tmp); this.ch.to(v.x, v.y, v.z, dt, t < 1.65 ? 1e3 : 5);
+        const a = this.az + this.orbit, d = 4.6 + 1.6 * smooth(2, 9, t); c.p.set(this.ch.x.x + Math.sin(a) * d, 1.1 + 0.9 * smooth(2, 9, t), this.ch.z.x + Math.cos(a) * d); c.lookAt(this.ch.x.x, this.ch.y.x + 0.1, this.ch.z.x); c.fov = 44; break;
       }
       default: this.cineW = 0; return;
     }
@@ -244,6 +245,8 @@ export class CameraRig {
     if (!on && this.cineW <= 0 && !(this.kind === 'goal' && s.phase === 'goal' && !this.skipped) && !(this.kind === 'end' && s.phase === 'end')) { this.kind = 'none'; }
   }
   private look = new Pose(); private ch = new Spring3(6);
+  /** 0 first .. 1 wide, between while switching */
+  get switching() { return this.wideT > 0 && this.wideT < 1; }
   /** unshaken pose of this frame (tests) */
   get pose() { return this.raw; }
   get activeCine() { return this.cineW > 0 ? this.kind : 'none'; }

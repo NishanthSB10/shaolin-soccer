@@ -1,5 +1,5 @@
 /** One running match on screen: session (offline or online) -> interpolated frame -> players, camera, stadium, effects, HUD, sound. */
-import { FLOW, TEAMS, passTarget, type Frame, type MatchState, type Phase, type PlayerInput, type SimEvent } from '@ds/shared';
+import { TEAMS, passTarget, type Frame, type MatchState, type Phase, type PlayerInput, type SimEvent } from '@ds/shared';
 import type { HudInfo, IAudio, IEngine, IHud, IMatchSession, IPlayers, IPlayerView, IStadium, IVfx, Settings } from '../contracts';
 import { LocalMatch } from '../net';
 import { createVfx } from '../vfx';
@@ -49,7 +49,7 @@ export class MatchScene {
   private start() {
     const { input, settings } = this.h, s = this.session, me = s.me >= 0 ? s.view.players[s.me] : null;
     if (me) { input.yaw = me.yaw; input.pitch = 0; }
-    this.rig.reset(settings.cam, s.me); this.rig.introLen = FLOW.intro;
+    this.rig.reset(settings.cam, s.me);
     if (this.training) this.training.onPlace = yaw => { input.yaw = yaw; input.pitch = 0; };
   }
   /** Kick-off: hand over the controls. */
