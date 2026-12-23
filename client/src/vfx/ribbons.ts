@@ -44,7 +44,7 @@ void main(){ float x=vD.x, s=vD.y, ty=floor(vId), e=1.-x*x; vec2 fl=vec2(vD.z*.5
   else if(ty<1.5){ float q=pow(texture2D(tNoise,vec2(vD.z*.10-uTime*.5,x*.9+fract(vId)*9.)).b,2.2); a=q*e*e*.8*(1.-s)*vD.w; c=mix(vC.rgb,vec3(1.),.35)*(uAmbT*.55+uSunC*.12)+vC.rgb*.25*uGain; add=.35; }
   else if(ty<2.5){ vec3 v=normalize(cameraPosition-vW), nn=normalize(vN+(vec3(n.r,n2.r,n.b)-.5)*1.3); float f=pow(1.-sat(dot(nn,v)),2.5); vec3 h=normalize(uSun+v); vec3 r=reflect(-v,nn); vec3 sky=mix(uAmbB*.5,uAmbT*1.3,smoothstep(-.1,.5,r.y));
     c=vC.rgb*(.10+.25*n.r)*(uAmbT+uSunC*.2)+sky*(.12+f*.9)+uSunC*pow(max(dot(nn,h),0.),70.)*1.6+vC.rgb*uGain*(pow(n2.b,3.)*.9+f*.7); a=sat(smoothstep(0.,.25,e-(n.g*.55*s+s*.4))*(.42+f*.5)); add=.15; }
-  else if(ty<3.5){ float w=x+(n.r-.5)*.7; float core=exp(-w*w*26.), hl=exp(-w*w*4.)*e; c=(sqrt(max(vC.rgb,0.))*core*1.5+vC.rgb*hl*(.25+n2.b*.6))*uGain; a=1.; c*=1.-s; }
+  else if(ty<3.5){ float w=x+(n.r-.5)*.9; float core=exp(-w*w*20.)*(.25+n.b*.9), hl=exp(-w*w*3.)*e*(.25+n2.b*n2.b*1.3); c=(sqrt(max(vC.rgb,0.))*core*.8+vC.rgb*hl*.9)*uGain; a=1.; c*=1.-s; }
   else { float core=exp(-x*x*16.); c=(vC.rgb*e*e*.35+sqrt(max(vC.rgb,0.))*core*.6)*uGain*(1.-s)*(1.-s)*(.6+.6*n.b); a=1.; }
   a*=vFade*vC.a/.99*smoothstep(0.,.10,vW.y); if(a<.003) discard; gl_FragColor=vec4(c*a,a*(1.-add)); ${OUT} }` });
     this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 23; this.mesh.visible = false; for (let i = 0; i < R; i++) this.list.push(new Ribbon(i, this));
