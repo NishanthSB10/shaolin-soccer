@@ -1,0 +1,70 @@
+/** Free practice: a keeper in goal, one team-mate to pass to, endless chi, no clock, and a short course of prompts. */
+import { AWAY_LINEUP, CHARS, CHI_MAX, DEFAULT_LINEUP, HALF_L, type CharId, type MatchSetup, type MatchState, type PlayerState, type SimEvent, type StadiumId } from '@ds/shared';
+import type { HudPrompt, Settings } from '../contracts';
+import { boundTo, keyLabel, type Action } from './bindings';
+
+const ME = 1, MATE = 2, RIVAL = 6, KEEPER = 5;
+interface Lesson { title: string; text: string; setup?: 'rival' | 'toss'; hit?(e: SimEvent): boolean; watch?(t: Training, p: PlayerState, s: MatchState, dt: number): boolean }
+
+export function trainingSetup(char: CharId, name: string, stadium: StadiumId): MatchSetup {
+  return { seed: 7, duration: 600, difficulty: 1, stadium, slots: [...DEFAULT_LINEUP, ...AWAY_LINEUP].map((c, i) => ({ char: i === ME ? char : c, name: i === ME ? name : CHARS[c].name, bot: i === KEEPER })) };
+}
+export class Training {
+  readonly me = ME; prompt: HudPrompt; switchedCam = false; curl = 0;
+  /** placed the player: the app turns the view */
+  onPlace: (yaw: number) => void = () => {};
+  private i = 0; private doneT = -1; private dist = 0; private idle = 0; private goalT = 0; private L: Lesson[]; private toPlace = true;
+  constructor(set: Settings, char: CharId) {
+    const k = (a: Action) => keyLabel(boundTo(set.keys, a)), kick = (e: SimEvent, ...kinds: string[]) => e.t === 'kick' && e.who === ME && kinds.includes(e.kind), C = CHARS[char];
+    this.L = [
+      { title: 'Move', text: `${k('forward')} ${k('left')} ${k('back')} ${k('right')} to run, mouse to look around.`, watch: (t, p, _s, dt) => (t.dist += Math.hypot(p.v[0], p.v[2]) * dt) > 9 },
+      { title: 'Sprint', text: `Hold ${k('sprint')} while running.`, watch: (t, p, _s, dt) => (t.dist += Math.hypot(p.v[0], p.v[2]) > 6.6 ? dt : 0) > 1 },
+      { title: 'Dribble', text: 'Run into the ball: it stays at your feet. Sprinting pushes it further ahead.', watch: (t, p, s, dt) => (t.dist += s.ball.lastTouch === ME && Math.hypot(s.ball.p[0] - p.p[0], s.ball.p[2] - p.p[2]) < 2 ? Math.hypot(p.v[0], p.v[2]) * dt : 0) > 9 },
+      { title: 'Shoot', text: `Hold ${k('shoot')} to charge, aim, release. ${k('reset')} brings the ball back.`, hit: e => kick(e, 'shot') },
+      { title: 'Beat the keeper', text: 'Aim for a corner. A longer hold hits harder but climbs more.', hit: e => e.t === 'goal' && e.team === 0 },
+      { title: 'Bend it', text: `Swipe the mouse sideways while you release ${k('shoot')}.`, hit: e => kick(e, 'shot', 'volley') && Math.abs(this.curl) > 0.3 },
+      { title: 'Pass', text: `Look at your team-mate and tap ${k('pass')}.`, hit: e => kick(e, 'pass') },
+      { title: 'Lob', text: `${k('lob')} or ${k('lob2')} chips the ball over everyone.`, hit: e => kick(e, 'lob') },
+      { title: 'Wind step', text: `Jump with ${k('jump')}, then press it again in the air.`, hit: e => e.t === 'jump' && e.who === ME && e.wind },
+      { title: 'Volley', text: `Hit ${k('shoot')} while the ball is in the air. ${k('reset')} tosses another one.`, setup: 'toss', hit: e => kick(e, 'volley', 'bicycle', 'header') },
+      { title: 'Win the ball', text: `Sprint at the rival and slide with ${k('tackle')}.`, setup: 'rival', hit: e => (e.t === 'tackle' && e.who === ME) || (e.t === 'steal' && e.who === ME) },
+      { title: 'Dodge', text: `${k('skill')} spins you past a tackle. Nobody can touch you for a moment.`, hit: e => e.t === 'dodge' && e.who === ME },
+      { title: C.powerName, text: `Your chi is full. Take the ball and hold ${k('power')}. ${C.powerDesc}`, hit: e => e.t === 'power' && e.who === ME },
+      { title: 'Run on the wall', text: `Sprint at the edge of the pitch and jump into the barrier.`, watch: (_t, p) => p.wall > 0 },
+      { title: 'Wide camera', text: `${k('camera')} switches the view. Hold ${k('focus')} in first person to keep your eyes on the ball.`, watch: t => t.switchedCam },
+    ];
+    this.prompt = { title: '', text: '', step: 1, steps: this.L.length, done: false }; this.show(set);
+  }
+  private show(set?: Settings) {
+    const l = this.L[this.i], p = this.prompt; p.done = false; this.dist = 0; this.switchedCam = false;
+    if (l) { p.title = l.title; p.text = l.text; p.step = this.i + 1; if (l.setup) this.toPlace = true; }
+    else { p.title = 'You are ready'; p.text = 'Practise as long as you like. Press Esc to leave.'; p.step = p.steps = 0; } void set;
+  }
+  /** Reset key */
+  reset() { this.toPlace = true; }
+  onEvent(e: SimEvent) { if (this.doneT < 0 && this.L[this.i]?.hit?.(e)) this.doneT = 0; }
+
+  beforeTick(s: MatchState) {
+    const p = s.players[ME], b = s.ball, dt = 1 / 60; s.clock = s.duration; p.chi = CHI_MAX; p.stamina = Math.max(p.stamina, 0.35);
+    if (s.phase === 'goal') { if ((this.goalT += dt) > 2.2) { s.phase = 'play'; s.phaseT = 0; s.slow = 1; this.toPlace = true; } } else { this.goalT = 0; if (s.phase !== 'play') { s.phase = 'play'; s.phaseT = 0; } }
+    const rival = this.L[this.i]?.setup === 'rival';
+    for (const q of s.players) {
+      if (q.id === ME || q.id === KEEPER) continue; const show = q.id === MATE || (q.id === RIVAL && rival);
+      const x = q.id === MATE ? 17 : show ? 6 : -HALF_L + 1.2, z = q.id === MATE ? -11 : show ? 0 : (q.id % 2 ? 1 : -1) * (7 + (q.id >> 1) * 1.8);
+      if (show && q.act !== 'move' && q.act !== 'ready') continue;                          // let tumbles play out
+      if (Math.hypot(q.p[0] - x, q.p[2] - z) > (show ? 2.5 : 0.05)) { q.p[0] = x; q.p[2] = z; q.p[1] = 0; q.v[0] = q.v[1] = q.v[2] = 0; } q.yaw = q.body = Math.atan2(p.p[0] - q.p[0], p.p[2] - q.p[2]);
+    }
+    const far = Math.hypot(b.p[0] - p.p[0], b.p[2] - p.p[2]); this.idle = far > 6 && Math.hypot(b.v[0], b.v[2]) < 1.5 ? this.idle + dt : 0;
+    if (this.idle > 2.5 && !rival) this.toPlace = true;
+    if (this.toPlace) { this.toPlace = false; this.idle = 0; this.place(s, p, rival); }
+    if (this.doneT >= 0) { this.prompt.done = true; if ((this.doneT += dt) > 1.1) { this.doneT = -1; this.i++; this.show(); } }
+    else if (this.L[this.i]?.watch?.(this, p, s, dt)) this.doneT = 0;
+  }
+  private place(s: MatchState, p: PlayerState, rival: boolean) {
+    const b = s.ball, toss = this.L[this.i]?.setup === 'toss', first = s.tick < 2;
+    if (first || Math.abs(p.p[2]) > 19 || p.p[0] > HALF_L - 7 || rival || toss) { p.p[0] = rival ? -3 : 13; p.p[1] = 0; p.p[2] = 0; p.v[0] = p.v[1] = p.v[2] = 0; p.yaw = p.body = Math.PI / 2; this.onPlace(Math.PI / 2); }
+    const f = 1.5, sx = Math.sin(p.yaw), sz = Math.cos(p.yaw); b.v[0] = b.v[1] = b.v[2] = b.w[0] = b.w[1] = b.w[2] = 0; b.owner = -1; b.power = 'none'; b.powerT = 0; b.heat = 0; b.lastTouch = ME;
+    if (rival) { b.p[0] = 5.3; b.p[1] = 0.11; b.p[2] = 0; } else if (toss) { b.p[0] = p.p[0] + sx * 3.4; b.p[1] = 1.2; b.p[2] = p.p[2] + sz * 3.4; b.v[0] = -sx * 1.9; b.v[1] = 7.2; b.v[2] = -sz * 1.9; }
+    else { b.p[0] = p.p[0] + sx * f; b.p[1] = 0.11; b.p[2] = p.p[2] + sz * f; }
+  }
+}

@@ -1,28 +1,169 @@
-/** OWNER: GAME. Placeholder loop: offline match, first person / wide camera. */
+/** OWNER: GAME. Application shell: one frame loop for menu and matches, loading, pause, online flow, settings. */
 import * as THREE from 'three';
-import { AWAY_LINEUP, BotBrain, BTN, CHARS, DEFAULT_LINEUP, DT, Match, type Frame, type MatchSetup, type PlayerInput } from '@ds/shared';
-import { Engine } from '../render/Engine'; import { createStadium } from '../world'; import { Players } from '../players'; import { createVfx } from '../vfx'; import { createAudio } from '../audio'; import { createHud, createMenu } from '../ui';
-import type { IApp, INet, Settings } from '../contracts';
+import { AWAY_LINEUP, CHARS, DEFAULT_LINEUP, DT, type CharId, type Difficulty, type Frame, type MatchSetup, type MatchState, type Phase, type PlayerInput, type SimEvent, type StadiumId, type Team } from '@ds/shared';
+import type { IApp, IMatchSession, INet, IStadium, Quality, Settings } from '../contracts';
+import { createAudio } from '../audio'; import * as Net from '../net'; import { Players } from '../players'; import { Engine } from '../render/Engine'; import { createHud, createMenu } from '../ui'; import { createStadium } from '../world';
+import type { Action } from './bindings'; import { Input } from './Input'; import { MatchScene, type Host } from './MatchScene'; import { Overlay, gpuProblem, notice, toast } from './Overlay';
+import { BackgroundTicker, Pacer } from './pacing'; import { Perf } from './Perf'; import { Pose } from './pose'; import { loadSettings, storeSettings } from './settings'; import { Spring } from './spring'; import { Training, trainingSetup } from './Training';
+
+type OfflineOpts = Parameters<IApp['playOffline']>[0];
+const query = new URLSearchParams(location.search);
+const offlineNet = (): INet => ({ status: 'off', lobby: null, pid: '', ping: 0, on: () => () => {}, onError: () => () => {}, async create() {}, async join() {}, leave() {}, send() {} });
+
 export class App implements IApp {
-  settings: Settings = { name: 'Player', quality: 'auto', cam: 'first', fov: 90, sens: 1, invertY: false, toggleSprint: false, headBob: .5, shake: 1, showFps: false, vol: { master: 1, sfx: 1, crowd: .8, music: .5 }, keys: {} };
-  saveSettings() {} net = { status: 'off', lobby: null, pid: '', ping: 0, on: () => () => {}, onError: () => () => {}, async create() {}, async join() {}, leave() {}, send() {} } as INet;
-  audio = createAudio(); engine: Engine; menu; hud; players = new Players(); private stop: (() => void) | null = null;
-  constructor(canvas: HTMLCanvasElement, root: HTMLElement) { this.engine = new Engine(canvas); this.menu = createMenu(root, this); this.hud = createHud(root); }
-  async training() {} leaveMatch() { this.stop?.(); this.menu.show('home'); } resume() {} async previewStadium() {} previewChar() {}
-  async playOffline(o: Parameters<IApp['playOffline']>[0]) {
-    this.menu.hide(); await this.players.load(); const me = o.team * 5 + o.slot, setup: MatchSetup = { seed: 1, duration: o.duration, difficulty: o.difficulty, stadium: o.stadium, slots: [...DEFAULT_LINEUP, ...AWAY_LINEUP].map((c, i) => ({ char: i === me ? o.char : c, name: i === me ? o.name : CHARS[c].name, bot: i !== me })) };
-    const E = this.engine, st = createStadium(o.stadium, E), views = this.players.create(setup, E.scene, E.quality), fx = createVfx(E), match = new Match(setup), ai = new BotBrain(1, o.difficulty), keys = new Set<string>(), inputs: (PlayerInput | undefined)[] = [];
-    let yaw = Math.PI / 2, pitch = 0, btn = 0, acc = 0, last = performance.now(), run = true, wide = false; const ids = setup.slots.flatMap((s, i) => s.bot ? [i] : []);
-    onkeydown = e => { keys.add(e.code); if (e.code === 'KeyV') wide = !wide; }; onkeyup = e => keys.delete(e.code); E.canvas.onclick = () => E.canvas.requestPointerLock(); onmousemove = e => { if (document.pointerLockElement) { yaw -= e.movementX * .0022; pitch = Math.max(-1.4, Math.min(1.4, pitch - e.movementY * .0022)); } }; onmousedown = e => btn |= e.button ? BTN.PASS : BTN.SHOOT; onmouseup = () => btn = 0;
-    const loop = (now: number, manual = false) => {
-      if (!run || (paused && !manual)) return; if (!manual) requestAnimationFrame(n => loop(n)); const dt = Math.min(.1, (now - last) / 1000); last = now; acc += dt;
-      while (acc >= DT) { acc -= DT; const k = (c: string) => keys.has(c) ? 1 : 0; ai.think(match.state, ids, inputs); inputs[me] = { seq: 0, mx: k('KeyD') - k('KeyA'), mz: k('KeyW') - k('KeyS'), yaw, pitch, btn: btn | (k('ShiftLeft') ? BTN.SPRINT : 0) | (k('Space') ? BTN.JUMP : 0), curl: 0 }; const f0 = { dt, simDt: dt, time: now / 1000, state: match.state, me }; for (const e of match.step(inputs)) { fx.onEvent(e, f0, views); st.onEvent(e, f0); this.hud.onEvent(e, f0); this.audio.onEvent(e, f0); } }
-      const f: Frame = { dt, simDt: dt, time: now / 1000, state: match.state, me }; views.forEach((v, i) => { v.setFirstPerson(i === me && !wide); v.update(f); }); const c = E.camera;
-      if (wide) { c.position.set(match.state.ball.p[0] * .7, 17, 34); c.lookAt(match.state.ball.p[0] * .8, 0, 0); } else { views[me].eye(c.position); c.rotation.set(pitch, yaw + Math.PI, 0, 'YXZ'); }
-      st.update(f, c); fx.update(f, c, views); E.render(dt);
+  settings: Settings = loadSettings();
+  audio = createAudio(); net: INet; engine: Engine; players = new Players(); input: Input; overlay: Overlay; perf: Perf;
+  menu: ReturnType<typeof createMenu>; hud: ReturnType<typeof createHud>;
+  scene: MatchScene | null = null;
+  private state: 'menu' | 'loading' | 'match' = 'menu';
+  private run = 0;                                                // bumped by every start / leave: stale async work gives up
+  private stadium: IStadium | null = null; private stadiumJob: Promise<unknown> = Promise.resolve(); private stadiumWant: StadiumId = 'dragon';
+  private pacer = new Pacer(); private bg = new BackgroundTicker(); private lastFrame = performance.now(); private frozen = false; private hostRef: Host;
+  private menuT = 0; private menuFrame: Frame | null = null; private menuPose = new Pose(); private heroPose = new Pose(); private hero: ReturnType<Players['showcase']> | null = null; private heroKey = ''; private heroSeq = 0; private heroW = new Spring(0, 5);
+  private ready!: Promise<void>;
+
+  constructor(canvas: HTMLCanvasElement, root: HTMLElement) {
+    this.engine = new Engine(canvas); this.input = new Input(canvas, () => this.settings); this.perf = new Perf(root); this.overlay = new Overlay(root);
+    const N = (Net as unknown as { NetClient?: new () => INet }).NetClient; this.net = N ? new N() : offlineNet();
+    this.hud = createHud(root); this.menu = createMenu(root, this);
+    const self = this; this.hostRef = { engine: this.engine, input: this.input, hud: this.hud, audio: this.audio, players: this.players, overlay: this.overlay, perf: this.perf, get settings() { return self.settings; }, onEnd: s => this.matchOver(s) };
+    this.apply(); const q = query.get('q') as Quality | null; if (q) this.engine.setQuality(q);
+    this.input.onAction = (a, down) => this.action(a, down); this.input.onRelease = () => this.pause(); this.input.onWheel = d => this.scene?.rig.wheel(d);
+    const gesture = () => { this.audio.init(); this.audio.setVolumes(this.settings.vol); this.audio.music(this.state === 'match' ? 'match' : 'menu'); removeEventListener('pointerdown', gesture, true); removeEventListener('keydown', gesture, true); };
+    addEventListener('pointerdown', gesture, true); addEventListener('keydown', gesture, true);
+    addEventListener('keydown', e => { if (e.code === 'F3' && !this.input.active) { e.preventDefault(); this.perf.toggle(); } });
+    document.addEventListener('visibilitychange', () => { this.pacer.reset(); if (document.hidden && this.scene && !this.scene.session.online) this.pause(); });
+    canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.pause(); notice('The graphics driver restarted', 'The browser lost its connection to the graphics card. Reload to carry on; your settings are kept.', ['Reload', () => location.reload()]); });
+    if (!navigator.webdriver || query.has('notice')) { const soft = gpuProblem(this.engine.renderer.getContext()); if (soft) toast('Your browser is drawing without the graphics card, so the game will be slow. Turn on "Use graphics acceleration" in the browser settings, then restart it.'); }
+    this.net.onMatch?.(m => { void this.enter(m, null, m.setup.stadium); }); this.net.onMatchEnd?.(() => this.backToLobby()); this.net.onChat?.((id, who) => this.hud.chat?.(who, id));
+    this.menu.show('home'); this.stadiumWant = (query.get('stadium') as StadiumId) || 'dragon';
+    this.ready = this.useStadium(this.stadiumWant).then(() => undefined);
+    requestAnimationFrame(this.loop);
+    if (query.has('auto')) void this.auto(); else void this.ready.then(async () => { if (this.state === 'menu') await this.players.load(); }).catch(e => console.error('[players.load]', e));
+  }
+  /** ?auto=1&stadium=&char=&team=&slot=&cam=&diff=&dur=&q=&train=1 : straight into a match (screenshots, tests). */
+  private auto() {
+    const n = (k: string, d: number) => (query.has(k) ? Number(query.get(k)) : d); if (query.has('cam')) this.settings.cam = query.get('cam') === 'wide' ? 'wide' : 'first';
+    if (query.has('train')) return this.training(n('char', 0) as CharId);
+    return this.playOffline({ char: n('char', 0) as CharId, team: n('team', 0) as Team, slot: n('slot', 1), stadium: this.stadiumWant, duration: n('dur', 240), difficulty: n('diff', 1) as Difficulty, name: this.settings.name });
+  }
+
+  // ------------------------------------------------------------------------------------ settings
+  private apply() {
+    const s = this.settings; if (!query.has('q')) this.engine.setQuality(s.quality); this.audio.setVolumes(s.vol); this.input.rebind(); this.perf.setSmall(s.showFps);
+    const sc = this.scene; if (sc && this.state === 'match') sc.rig.setMode(s.cam, sc.session.me);
+  }
+  saveSettings() { storeSettings(this.settings); this.apply(); }
+
+  // ------------------------------------------------------------------------------------ frame loop
+  private loop = (ts: number) => {
+    requestAnimationFrame(this.loop); if (this.frozen) { this.pacer.reset(); return; }
+    const t0 = performance.now(); let dt = this.pacer.next(ts); if (dt < 1e-4) return;                     // the browser can fire twice for one refresh
+    this.lastFrame = t0; const real = dt; if (dt > 0.1) dt = 0.1;
+    if (this.state === 'match' && this.scene) {
+      const s = this.scene; s.advance(s.session.online ? Math.min(real, 1) : dt); const t1 = performance.now(); s.draw(dt); const t2 = performance.now();
+      this.perf.record(real, t1 - t0, s.lastSimMs, t2 - t1); this.perf.update(dt, this.engine, s.fx);
+    } else if (this.state === 'menu') { this.menuTick(dt); const t1 = performance.now(); this.engine.render(dt); this.perf.record(real, t1 - t0, 0, performance.now() - t1); this.perf.update(dt, this.engine, null); }
+  };
+  /** Covered or hidden tab while online: a worker keeps the match and the connection running. */
+  private background = () => { const now = performance.now(), dt = (now - this.lastFrame) / 1000; if (!this.scene || this.state !== 'match' || !this.scene.session.online || dt < (document.hidden ? 0.03 : 0.25)) return; this.lastFrame = now; this.pacer.reset(); this.scene.tickHidden(Math.min(dt, 1)); };
+
+  // ------------------------------------------------------------------------------------ stadium and menu background
+  private useStadium(id: StadiumId): Promise<IStadium> {
+    const job = this.stadiumJob.catch(() => {}).then(async () => {
+      if (this.stadium?.id === id) { await this.stadium.ready; return this.stadium; }
+      this.stadium?.dispose(); this.stadium = null; const st = createStadium(id, this.engine); this.stadium = st; this.audio.setStadium(id); await st.ready; return st;
+    });
+    this.stadiumJob = job; return job;
+  }
+  async previewStadium(id: StadiumId) { this.stadiumWant = id; if (this.state !== 'menu') return; await this.useStadium(id); }
+  previewChar(c: CharId | null, team: Team) {
+    const key = c === null ? '' : `${c}:${team}`; if (key === this.heroKey) return; this.heroKey = key; const seq = ++this.heroSeq;
+    if (c === null) { this.dropHero(); return; }
+    void this.players.load().then(() => {
+      if (seq !== this.heroSeq || this.state !== 'menu') return; this.dropHero(); this.hero = this.players.showcase(c, team);
+      const o = this.hero.object; o.position.set(0, 0, 6); if (!o.parent) this.engine.scene.add(o); this.hero.play('idle');
+    }).catch(e => console.error('[previewChar]', e));
+  }
+  private dropHero() { if (!this.hero) return; this.hero.object.removeFromParent(); this.hero.dispose(); this.hero = null; }
+  private menuTick(dt: number) {
+    this.menuT += dt; const cam = this.engine.camera, st = this.stadium; this.input.pollPad(dt);
+    if (!st) return;
+    const f = this.menuFrame ??= { dt, simDt: dt, time: 0, state: menuState(), me: -1 }; f.dt = f.simDt = dt; f.time = this.menuT;
+    if (this.heroW.x < 0.999) st.menuCamera(this.menuT, cam);
+    const k = this.heroW.to(this.hero ? 1 : 0, dt);
+    if (k > 0.001) { this.menuPose.from(cam); const h = this.heroPose, sw = Math.sin(this.menuT * 0.35) * 0.12; h.p.set(0.55 + sw, 1.32, 9.5); h.lookAt(0.55, 1.02, 6); h.fov = 36; this.menuPose.blend(h, k).apply(cam); cam.updateMatrixWorld(); }
+    this.hero?.update(dt); try { st.update(f, cam); this.audio.update(f, cam); } catch (e) { if (!this.menuErr) { this.menuErr = true; console.error('[menu]', e); } }
+  }
+  private menuErr = false;
+
+  // ------------------------------------------------------------------------------------ starting matches
+  async playOffline(o: OfflineOpts) {
+    const me = o.team * 5 + o.slot, line = [...DEFAULT_LINEUP, ...AWAY_LINEUP];
+    // nobody fields two of the same fighter if it can be avoided: whoever had your character takes the one you replaced
+    const base = o.team * 5, mine = line[me]; for (let i = base; i < base + 5; i++) if (i !== me && line[i] === o.char) line[i] = mine; line[me] = o.char;
+    const setup: MatchSetup = { seed: query.has('seed') ? Number(query.get('seed')) : (Math.random() * 2 ** 31) | 0, duration: o.duration, difficulty: o.difficulty, stadium: o.stadium, slots: line.map((c, i) => ({ char: c, name: i === me ? o.name : CHARS[c].name, bot: i !== me })) };
+    await this.enter(new Net.LocalMatch(setup, me), null, o.stadium);
+  }
+  async training(char: CharId) { const t = new Training(this.settings, char), setup = trainingSetup(char, this.settings.name, this.stadiumWant); await this.enter(new Net.LocalMatch(setup, t.me, { beforeTick: s => t.beforeTick(s) }), t, setup.stadium); }
+
+  private async enter(session: IMatchSession, training: Training | null, stadium: StadiumId) {
+    const run = ++this.run; this.closeScene(); this.heroSeq++; this.heroKey = ''; this.dropHero(); this.heroW.set(0); this.state = 'loading'; this.menu.show('loading'); this.menu.progress(0, 'Opening the gates');
+    let sc: MatchScene | null = null;
+    try {
+      let a = 0, b = 0; const step = () => { if (run === this.run) this.menu.progress(0.35 * a + 0.3 * b, b < 1 ? 'Opening the gates' : 'Waking the masters'); };
+      const [st] = await Promise.all([this.useStadium(stadium).then(s => { b = 1; step(); return s; }), this.players.load((k?: number) => { a = k ?? a; step(); }).then(() => { a = 1; step(); })]);
+      if (run !== this.run) { session.dispose(); return; }
+      sc = new MatchScene(this.hostRef, session, st, training); await sc.load((k, label) => { if (run === this.run) this.menu.progress(0.65 + 0.35 * k, label); });
+      if (run !== this.run) { sc.dispose(); return; }
+      this.menu.progress(1, 'Kick-off'); this.scene = sc; this.state = 'match'; this.pacer.reset(); this.perf.reset(); this.menu.hide(); sc.begin(); this.input.lock(); this.lastFrame = performance.now();
+      if (session.online) this.bg.start(this.background); this.installDebug(sc); if (document.hidden && !session.online) this.pause();
+    } catch (e) {
+      console.error('[match start]', e); sc?.dispose(); if (run !== this.run) return; this.state = 'menu'; this.menu.show('home'); toast('The match could not start. Please try again.', 8); if (session.online) this.net.leave();
+    }
+  }
+  private closeScene() { this.scene?.dispose(); this.scene = null; this.bg.stop(); this.frozen = false; }
+
+  // ------------------------------------------------------------------------------------ pause, end, leave
+  private action(a: Action, down: boolean) {
+    const s = this.scene; if (!down || !s || this.state !== 'match') return;
+    switch (a) {
+      case 'pause': if (this.input.active) this.pause(); else if (!s.ended) this.resume(); break;
+      case 'perf': this.perf.toggle(); break;
+      case 'camera': s.rig.toggle(s.session.me); this.settings.cam = s.rig.mode; storeSettings(this.settings); if (s.training) s.training.switchedCam = true; break;
+      case 'reset': s.training?.reset(); break;
+      case 'shoot': case 'jump': s.rig.skip(); break;
+      case 'chat1': case 'chat2': case 'chat3': case 'chat4': { const id = Number(a[4]) - 1; if (s.session.online) this.net.send({ t: 'chat', id }); else this.hud.chat?.(s.session.me, id); break; }
+    }
+  }
+  private pause() {
+    const s = this.scene; if (!s || this.state !== 'match' || !this.input.active || this.frozen) return;
+    this.input.setActive(false); this.input.unlock(); s.setPaused(!s.session.online); this.menu.show('pause', { online: s.session.online, training: !!s.training });
+  }
+  resume() { const s = this.scene; if (!s || this.state !== 'match') return; this.menu.hide(); s.setPaused(false); this.pacer.reset(); this.input.setActive(true); this.input.lock(); }
+  private matchOver(state: MatchState) { const s = this.scene; if (!s) return; this.input.setActive(false); this.input.unlock(); this.menu.show('end', { state, setup: s.session.setup, me: s.session.me, online: s.session.online }); }
+  leaveMatch() { const online = this.scene?.session.online || this.net.status === 'match' || this.net.status === 'lost'; if (online) this.net.leave(); this.toMenu('home'); }
+  private backToLobby() { if (this.net.status === 'lobby') this.toMenu('lobby'); else if (this.scene?.session.online) this.toMenu('home'); }
+  private toMenu(screen: 'home' | 'lobby') { this.run++; this.closeScene(); this.input.unlock(); this.state = 'menu'; this.pacer.reset(); this.menu.show(screen); this.audio.music('menu'); void this.useStadium(this.stadiumWant); }
+
+  // ------------------------------------------------------------------------------------ test hook (tools/shot.mjs), see docs/INTEGRATION.md
+  private installDebug(sc: MatchScene) {
+    const app = this, E = this.engine, l = sc.local; let n = 0;
+    (window as unknown as { __dbg: unknown }).__dbg = {
+      match: l?.match ?? sc.session, views: sc.views, engine: E, scene: sc, session: sc.session, rig: sc.rig, input: app.input, perf: app.perf, frame: sc.frame, fx: sc.fx, stadium: sc.stadium, THREE,
+      get cam() { return E.camera; },
+      setWide: (w: boolean, instant = false) => { sc.rig.setMode(w ? 'wide' : 'first', sc.session.me); if (instant) sc.rig.snap(); },
+      look: (y: number, p: number) => { app.input.yaw = y; app.input.pitch = p; },
+      /** advance n frames of dt without the live loop; only the last one is drawn (draw=false: none) */
+      step: (k: number, dt = DT, draw = true) => { app.frozen = true; for (let i = 0; i < k; i++) sc.advance(dt); if (draw) sc.draw(dt); },
+      live: () => { app.frozen = false; },
+      setInput: (p: Partial<PlayerInput> | null) => { sc.override = p; if (p?.yaw !== undefined) app.input.yaw = p.yaw; if (p?.pitch !== undefined) app.input.pitch = p.pitch; },
+      emit: (e: Partial<SimEvent> & { t: SimEvent['t'] }) => sc.emit({ key: `dbg:${n++}`, tick: sc.session.cur.tick, ...e } as SimEvent),
+      teleport: (id: number, x: number, z: number, y = 0) => sc.teleport(id, x, z, y),
+      ball: (x: number, y: number, z: number, vx = 0, vy = 0, vz = 0) => { if (l) for (const s of [l.prev, l.match.state]) { s.ball.p = [x, y, z]; s.ball.v = [vx, vy, vz]; s.ball.owner = -1; } },
+      giveChi: (id: number) => { if (l) l.match.state.players[id].chi = 100; },
+      setPhase: (p: Phase) => sc.setPhase(p),
     };
-    // test hook (tools/shot.mjs): freezes the live loop and advances n frames
-    let paused = false; (window as any).__dbg = { match, views, engine: E, get cam() { return E.camera; }, setWide: (w: boolean) => { wide = w; }, look: (y: number, p: number) => { yaw = y; pitch = p; }, step: (n: number, dt = DT) => { paused = true; const r = E.render; for (let i = 0; i < n; i++) { if (i < n - 1) E.render = () => {}; else E.render = r; loop(last + dt * 1000, true); } E.render = r; } };
-    requestAnimationFrame(n => loop(n)); this.stop = () => { run = false; views.forEach(v => v.dispose()); st.dispose(); fx.dispose(); };
   }
 }
+function menuState(): MatchState { return new Net.LocalMatch({ seed: 1, duration: 60, difficulty: 0, stadium: 'dragon', slots: [...DEFAULT_LINEUP, ...AWAY_LINEUP].map(c => ({ char: c, name: '', bot: true })) }, -1, { noBots: true }).view; }
