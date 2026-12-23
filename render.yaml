@@ -1,0 +1,40 @@
+# Render Blueprint — FREE plan. https://render.com/docs/blueprint-spec
+# dragon-strike-server: free Node web service (sleeps after 15 min idle, ~1 min cold start; the client's
+#                 NetClient.wake() polls /healthz and shows "Waking up the match server…").
+# dragon-strike:        static site (global CDN) built with Vite; VITE_SERVER_URL is baked in at build time.
+services:
+  - type: web
+    name: dragon-strike-server
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci && npm run build:server
+    startCommand: npm start
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+
+  - type: web
+    name: dragon-strike
+    runtime: static
+    buildCommand: npm ci && npm run build:client
+    staticPublishPath: client/dist
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # Public address of the match server (shown on the dragon-strike-server page in Render).
+      - key: VITE_SERVER_URL
+        value: dragon-strike-server.onrender.com
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
+      - path: /index.html
+        name: Cache-Control
+        value: no-cache

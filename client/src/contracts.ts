@@ -1,0 +1,85 @@
+/** Client-side contract between modules. Lead-owned: ask before changing. */
+import type * as THREE from 'three';
+import type { CamMode, CharId, Frame, MatchSetup, SimEvent, StadiumId, Team, Vec3 } from '@ds/shared';
+
+export type Quality = 'low' | 'medium' | 'high' | 'ultra';
+
+/** render/Engine.ts (RENDER) — renderer, scene, main camera, post pipeline, quality, frame timing. */
+export interface IEngine {
+  renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera; canvas: HTMLCanvasElement;
+  quality: Quality; setQuality(q: Quality | 'auto'): void; onQuality(cb: (q: Quality) => void): () => void;
+  /** stadium look: exposure, bloom, grade, fog. Smoothly blended */
+  setLook(look: Partial<Look>): void;
+  /** short screen-space pulses; strengths 0..1. at = world position when relevant */
+  fx: { shake(amount: number, at?: Vec3): void; flash(color: string, a: number, sec: number): void; radialBlur(a: number, sec: number): void;
+        chroma(a: number, sec: number): void; shockwave(at: Vec3, a: number): void; speed(a: number): void /* continuous 0..1 */; slowmo(a: number): void /* continuous 0..1 */ };
+  shakeOffset: THREE.Vector3; shakeRot: THREE.Euler;      // applied by the camera code after placing the camera
+  render(dt: number): void; resize(): void;
+  stats(): { fps: number; ms: number; calls: number; tris: number; quality: Quality };
+}
+export interface Look { exposure: number; bloom: number; bloomThreshold: number; saturation: number; contrast: number; tint: string; vignette: number; fogColor: string; fogDensity: number; grain: number }
+
+/** world/ (STADIUM) */
+export interface IStadium {
+  id: StadiumId; group: THREE.Group; sun: THREE.DirectionalLight; ready: Promise<void>;
+  update(f: Frame, camera: THREE.Camera): void;
+  onEvent(e: SimEvent, f: Frame): void;                 // crowd roars, net bulge, wall ripple, scoreboard, pyro
+  setScore(score: [number, number], clock: number, names: [string, string]): void;
+  menuCamera(t: number, cam: THREE.PerspectiveCamera): void;   // beautiful orbit / dolly for the menu
+  dispose(): void;
+}
+
+/** players/ (CHARS) — skinned humans + animation. One instance per player. */
+export interface IPlayerView {
+  id: number; root: THREE.Object3D;
+  update(f: Frame): void;                               // reads f.state.players[id] (act, actT, v, body, ...)
+  onEvent(e: SimEvent): void;
+  setFirstPerson(on: boolean): void;                    // hides head/neck; body, arms and legs stay visible when looking down
+  eye(out: THREE.Vector3): THREE.Vector3;               // animated, smoothed eye position in world space
+  bone(name: 'head' | 'chest' | 'hips' | 'handL' | 'handR' | 'footL' | 'footR', out: THREE.Vector3): THREE.Vector3;
+  dispose(): void;
+}
+export interface IPlayers {
+  load(onProgress?: (k: number) => void): Promise<void>;
+  create(setup: MatchSetup, scene: THREE.Scene, quality: Quality): IPlayerView[];
+  /** hero turntable for the character-select screen, rendered into the engine's scene or its own */
+  showcase(char: CharId, team: Team): { object: THREE.Object3D; update(dt: number): void; play(clip: 'idle' | 'power' | 'celebrate'): void; dispose(): void };
+}
+
+/** vfx/ (VFX) — ball mesh + trails, chi powers, impacts, weather, decals. */
+export interface IVfx { update(f: Frame, camera: THREE.Camera, players: IPlayerView[]): void; onEvent(e: SimEvent, f: Frame, players: IPlayerView[]): void; setWeather(kind: 'clear' | 'rain' | 'petals' | 'embers'): void; dispose(): void }
+
+/** audio/ (AUDIO) */
+export interface IAudio {
+  init(): void;                                         // first user gesture
+  setVolumes(v: { master: number; sfx: number; crowd: number; music: number }): void;
+  onEvent(e: SimEvent, f: Frame): void; update(f: Frame, camera: THREE.Camera): void;
+  music(scene: 'menu' | 'match' | 'goal' | 'end' | 'none'): void; ui(kind: 'hover' | 'click' | 'back' | 'confirm' | 'error' | 'tick'): void;
+  setStadium(id: StadiumId): void;
+}
+
+/** ui/ (UI) — DOM overlays. */
+export interface IHud { show(on: boolean): void; update(f: Frame, h: HudInfo): void; onEvent(e: SimEvent, f: Frame): void; dispose(): void }
+export interface HudInfo { camMode: CamMode; chargeCurl: number; passTarget: number; names: string[]; ping: number; online: boolean; camera: THREE.PerspectiveCamera; spectating: boolean }
+
+/** The menu asks the app to do things through this. game/App.ts (GAME) implements it. */
+export interface IApp {
+  settings: Settings; saveSettings(): void;             // applies immediately
+  playOffline(o: { char: CharId; team: Team; slot: number; stadium: StadiumId; duration: number; difficulty: 0 | 1 | 2; name: string }): Promise<void>;
+  training(char: CharId): Promise<void>;                // free practice: unlimited chi, no clock, prompts
+  net: INet; leaveMatch(): void; resume(): void;
+  previewStadium(id: StadiumId): Promise<void>; previewChar(c: CharId | null, team: Team): void;
+  audio: IAudio;
+}
+export interface INet {
+  status: 'off' | 'waking' | 'connecting' | 'lobby' | 'match' | 'lost'; lobby: import('@ds/shared').LobbyState | null; pid: string; ping: number;
+  on(cb: () => void): () => void;                       // any change
+  onError(cb: (msg: string) => void): () => void;
+  create(name: string): Promise<void>; join(code: string, name: string): Promise<void>; leave(): void;
+  send(m: import('@ds/shared').ClientMsg): void;
+}
+export interface Settings {
+  name: string; quality: Quality | 'auto'; cam: CamMode; fov: number; sens: number; invertY: boolean; toggleSprint: boolean;
+  headBob: number; shake: number; showFps: boolean; vol: { master: number; sfx: number; crowd: number; music: number };
+  keys: Record<string, string>;                         // action -> KeyboardEvent.code or 'Mouse0'..; see game/Input.ts
+}

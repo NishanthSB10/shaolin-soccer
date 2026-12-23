@@ -1,0 +1,15 @@
+{
+  "name": "dragon-strike", "private": true, "version": "1.0.0", "type": "module",
+  "workspaces": ["shared", "client", "server"],
+  "scripts": {
+    "dev": "npm run dev -w client",
+    "dev:server": "npm run dev -w server",
+    "build": "npm run build -w client && npm run build -w server",
+    "build:client": "npm run build -w client",
+    "build:server": "npm run build -w server",
+    "start": "node server/dist/index.js",
+    "typecheck": "tsc -p client --noEmit && tsc -p server --noEmit",
+    "test": "tsx --test shared/test/*.test.ts"
+  },
+  "engines": { "node": ">=20" }
+}
