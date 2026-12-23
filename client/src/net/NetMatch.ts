@@ -32,7 +32,7 @@ export class NetMatch implements IMatchSession {
   private sentLoaded = false; private lastSent = 0; private lastBtn = 0; private lastRecv = now();
   // clock: our tick = wall * 60 + shift
   private shift = 0; private want = 0; private rate = 0; private margins: number[] = []; private sorted: number[] = [];
-  private clock = now();
+  private clock = now(); private lastFrame = now(); private fresh = false;
   // visual offsets
   private off = new Float64Array(NUM_PLAYERS * 3); private offYaw = new Float64Array(NUM_PLAYERS * 2); private offBall = new Float64Array(3);
   private out: SimEvent[] = []; private told: SimEvent[] = [];
@@ -61,7 +61,7 @@ export class NetMatch implements IMatchSession {
     const s = this.snaps[this.which]; if (!decodeSnapshot(b, s)) return;
     this.lastRecv = now(); this.pending = s; this.which ^= 1;
     for (const e of s.ev) if (this.told.length < 200 || e.t === 'goal') this.told.push(e);
-    if (s.ack > 0) {
+    if (s.ack > 0 && s.s.tick - s.ack < MAX_LEAD) {
       this.margins.push(s.margin - this.shiftAt[s.ack & (RING - 1)]); if (this.margins.length > 75) this.margins.shift();
       if (this.margins.length >= 8) {
         const a = this.sorted; a.length = 0; for (const m of this.margins) a.push(m); a.sort((x, y) => x - y);
@@ -74,12 +74,13 @@ export class NetMatch implements IMatchSession {
     const ev = this.out; ev.length = 0;
     // The caller's evenly paced dt drives the motion; the wall clock only corrects its drift, about 1 % per frame, so event-loop jitter never shows.
     const t = now(); this.clock += frameDt * 1000; const drift = t - this.clock; this.clock = Math.abs(drift) > 50 ? t : this.clock + drift * (1 - Math.exp(-frameDt * 1.5)); const dt = Math.min(0.25, frameDt);
+    if (t - this.lastFrame > 400) this.fresh = true; this.lastFrame = t; // hidden tab or a long hitch: set the clock anew instead of chasing it
     if (!this.sentLoaded) { this.sentLoaded = true; this.link.loaded(); }
     this.stats.ping = this.link.rtt; this.stats.stalled = this.gotSnap && t - this.lastRecv > 350;
     const wall = this.clock / 1000 * TICK_RATE;
     if (this.pending) {
       const s = this.pending; this.pending = null;
-      if (!this.gotSnap) { this.gotSnap = true; this.shift = this.want = s.s.tick + this.link.rtt / 1000 * TICK_RATE + 3 - wall; this.rollback(s, Math.floor(wall + this.shift), ev, true); }
+      if (!this.gotSnap || this.fresh) { this.gotSnap = true; this.fresh = false; this.margins.length = 0; this.rate = 0; this.shift = this.want = s.s.tick + this.link.rtt / 1000 * TICK_RATE + 3 - wall; this.rollback(s, Math.floor(wall + this.shift), ev, true); }
       else {
         const e = this.want - this.shift;
         if (Math.abs(e) > 20) { this.shift = this.want; this.rate = 0; }                       // far off (tab was hidden, server hiccup): jump

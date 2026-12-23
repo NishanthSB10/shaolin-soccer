@@ -44,6 +44,7 @@ export class TeamPlan {
   chaser = -1;            // the one who goes for the ball / presses
   attack = false; since = 0; side = 1; loose = false;   // loose: nobody has it, spread out and be ready for either
   job = new Int8Array(NUM_PLAYERS).fill(-1);      // per player id: attack 0 safety, 1 support, 2 runner; defence 0 cover, 3 + opponent id = mark him
+  prev = new Int8Array(NUM_PLAYERS).fill(-1);     // last job, for steadiness
   humans = 0; idleHuman = 0;
 }
 

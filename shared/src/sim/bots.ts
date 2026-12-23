@@ -2,11 +2,11 @@
  *  turns its head and moves every tick at human rates), and a goalkeeper (botsKeeper.ts). Runs only where the authority runs.
  *  Team-mates of a human play for the human: they find him, leave him the ball, run ahead of him and celebrate with him. */
 import { CHARS } from '../chars';
-import { BOX_L, DT, HALF_L, HALF_W, NUM_PLAYERS } from '../constants';
+import { DT, HALF_L, HALF_W, NUM_PLAYERS } from '../constants';
 import type { Difficulty, MatchState, PlayerInput, PlayerState, Team } from '../types';
 import { BTN } from '../types';
 import { passSpeed, passTarget, rollTime } from './aim';
-import { BallView, Do, LEVELS, Mind, STEP, STEPS, TeamPlan, clamp, dirOf, dist, lane, planShot, space, worth, wrap, type Level, type ShotPlan } from './botsCore';
+import { BallView, Do, LEVELS, Mind, STEP, TeamPlan, clamp, dirOf, dist, lane, planShot, space, worth, wrap, type Level, type ShotPlan } from './botsCore';
 import { keeperThink } from './botsKeeper';
 
 const isLive = (s: MatchState) => s.phase === 'play' || s.phase === 'golden';
@@ -85,15 +85,15 @@ export class BotBrain {
     else {
       const bx = b.p[0], bz = b.p[2], gx = -d * HALF_L, gl = dist(bx, bz, gx, 0) || 1, k = Math.min(0.55, 5.5 / gl); cx[0] = bx + (gx - bx) * k; cz[0] = bz - bz * k; code[0] = 0;
       let m1 = -1, m2 = -1, d1 = -9, d2 = -9; // the two men who would hurt most
-      for (let i = 0; i < 4; i++) { const o = s.players[(team ? 0 : 5) + 1 + i]; if (o.id === b.owner || (b.owner < 0 && o.id === b.passTo)) continue; const g = worth(-d * o.p[0], o.p[2]) - 0.003 * dist(o.p[0], o.p[2], bx, bz) + (job[o.id] < 0 ? 0 : 0); if (g > d1) { m2 = m1; d2 = d1; m1 = o.id; d1 = g; } else if (g > d2) { m2 = o.id; d2 = g; } }
+      for (let i = 0; i < 4; i++) { const o = s.players[(team ? 0 : 5) + 1 + i]; if (o.id === b.owner || (b.owner < 0 && o.id === b.passTo)) continue; const g = worth(-d * o.p[0], o.p[2]) - 0.003 * dist(o.p[0], o.p[2], bx, bz); if (g > d1) { m2 = m1; d2 = d1; m1 = o.id; d1 = g; } else if (g > d2) { m2 = o.id; d2 = g; } }
       for (let j = 1; j < 3; j++) { const o = s.players[j === 1 ? m1 : m2]; if (!o) { cx[j] = cx[0]; cz[j] = cz[0]; code[j] = 0; continue; } cx[j] = o.p[0] - d * 1.6; cz[j] = o.p[2]; code[j] = 3 + o.id; }
     }
     let bp = PERMS[0], bs = 1e9;
     for (const q of PERMS) {
-      let c = 0; for (let k = 0; k < 3; k++) { const p = s.players[free[k]], j = q[k], D = dist(p.p[0], p.p[2], cx[j], cz[j]); c += (p.bot ? D : D * 3) + (prev[p.id] === code[j] ? -3 : 0) + (P.attack && j === 0 && p.slot > 2 ? 4 : 0) + (P.attack && j === 2 && p.slot < 3 ? 3 : 0); }
+      let c = 0; for (let k = 0; k < 3; k++) { const p = s.players[free[k]], j = q[k], D = dist(p.p[0], p.p[2], cx[j], cz[j]); c += (p.bot ? D : D * 3) + (P.prev[p.id] === code[j] ? -3 : 0) + (P.attack && j === 0 && p.slot > 2 ? 4 : 0) + (P.attack && j === 2 && p.slot < 3 ? 3 : 0); }
       if (c < bs) { bs = c; bp = q; }
     }
-    for (let k = 0; k < 3; k++) { job[free[k]] = code[bp[k]]; prev[free[k]] = code[bp[k]]; }
+    for (let k = 0; k < 3; k++) { job[free[k]] = code[bp[k]]; P.prev[free[k]] = code[bp[k]]; }
   }
   /** Where an attack wants its safety man (0), near support (1) and runner (2), into SX / SZ. */
   private spot(s: MatchState, team: Team, j: number, carrier: number): void {
@@ -176,7 +176,7 @@ export class BotBrain {
     if (m.tackleT <= 0 && p.skillCd <= 0 && p.grounded && b.p[1] < 0.8 && o.immune <= 0 && o.act !== 'hold' && o.act !== 'catch') {
       const t = 0.16, bx = b.p[0] + b.v[0] * t, bz = b.p[2] + b.v[2] * t, dx = bx - p.p[0], dz = bz - p.p[2], l = Math.sqrt(dx * dx + dz * dz), rel = Math.abs(wrap(Math.atan2(dx, dz) - p.yaw)), run = Math.sqrt(p.v[0] * p.v[0] + p.v[2] * p.v[2]);
       if (l < 1.75 && rel < 0.6) { m.tackleT = 0.5 + (1 - L.aggr) * 1.1 + 0.5 * this.rnd(); if (this.rnd() < 0.3 + 0.5 * L.aggr + danger) { m.inp.btn |= BTN.TACKLE; this.poke = p.id; } }
-      else if (m.slideT <= 0 && run > 6 && m.sprint && bd > 1.9 && l < 3.1 && rel < 0.35 && p.yaw === p.yaw) { m.slideT = 4 + 5 * this.rnd(); if (this.rnd() < 0.1 + 0.35 * L.aggr + danger) m.inp.btn |= BTN.TACKLE | BTN.SPRINT; }
+      else if (m.slideT <= 0 && run > 6 && m.sprint && bd > 1.9 && l < 3.1 && rel < 0.35) { m.slideT = 4 + 5 * this.rnd(); if (this.rnd() < 0.1 + 0.35 * L.aggr + danger) m.inp.btn |= BTN.TACKLE | BTN.SPRINT; }
     }
   }
   private poke = -1;
@@ -215,13 +215,13 @@ export class BotBrain {
     if (m.act === Do.Power) { m.inp.btn |= BTN.POWER; m.lx = d * HALF_L; m.ly = 1; m.lz = m.az; if (m.actT > 0.4) m.act = Do.None; return; }
     // dribble: run at m.heading, eyes ahead
     const hx = Math.sin(m.heading), hz = Math.cos(m.heading), fast = press > 3.2 || d * hx > 0.7 && this.ahead(s, p, hx, hz) > 5; m.lx = p.p[0] + hx * 9; m.lz = p.p[2] + hz * 9; m.ly = 0.9;
-    this.go(m, p.p[0] + hx * 4, p.p[2] + hz * 4, fast ? 1 : 0.6, 0.1); void dt; void b;
+    this.go(m, p.p[0] + hx * 4, p.p[2] + hz * 4, fast ? 1 : 0.6, 0.1);
   }
   private ahead(s: MatchState, p: PlayerState, hx: number, hz: number): number { let m = 12; const base = p.team ? 0 : 5; for (let i = base; i < base + 5; i++) { const o = s.players[i], x = o.p[0] - p.p[0], z = o.p[2] - p.p[2], a = x * hx + z * hz; if (a > 0 && Math.abs(-x * hz + z * hx) < 0.9 + a * 0.35) m = Math.min(m, a); } return m; }
 
   /** Shoot, pass, carry it, hoof it: whatever is worth most right now. */
   private choose(s: MatchState, p: PlayerState, m: Mind, L: Level, P: TeamPlan, d: number, press: number): void {
-    const u = d * p.p[0], w = p.p[2], def = CHARS[p.char], here = worth(u, w), hero = P.humans > 0, fuzz = () => 1 + L.noise * this.gauss() * 0.8, ready = m.since > L.touch * (0.5 + 0.8 * this.rnd()) || press < 1.6; let best = 0, act = Do.Dribble, mate = -1, ax = 0, ay = 0, az = 0, want = 0.6;
+    const u = d * p.p[0], w = p.p[2], def = CHARS[p.char], hero = P.humans > 0, fuzz = () => 1 + L.noise * this.gauss() * 0.8, ready = m.since > L.touch * (0.5 + 0.8 * this.rnd()) || press < 1.6; let best = 0, act = Do.Dribble, mate = -1, ax = 0, ay = 0, az = 0, want = 0.6;
     // --- run with it
     let hv = -9, hh = m.heading;
     for (let k = -4; k <= 4; k++) {
@@ -246,7 +246,7 @@ export class BotBrain {
     }
     if (act === Do.Dribble && u < -20 && press < 1.7 && m.since > 0.4) { act = Do.Clear; ax = d * 12; az = w > 0 ? 15 : -15; }
     if (act === Do.Dribble && m.since > 7) { act = u > 6 ? Do.Shoot : Do.Clear; ax = act === Do.Shoot ? d * HALF_L : d * 14; ay = 0.5; az = act === Do.Shoot ? 0 : w > 0 ? -8 : 8; want = 0.7; }
-    void here; if (act !== m.act) m.actT = 0; m.act = act; if (act === Do.Dribble) return;
+    if (act !== m.act) m.actT = 0; m.act = act; if (act === Do.Dribble) return;
     m.pressed = false; m.mate = mate; m.ax = ax; m.ay = ay; m.az = az; m.want = want; if (act === Do.Shoot || act === Do.Power) { this.fuzz(m, L); m.curl = this.bend(s, p, m, d); }
   }
   /** Is somebody standing right in front of the kick? 1 free .. 0.25 shut */
@@ -273,7 +273,7 @@ export class BotBrain {
       else if (m.actT > 1.8) { m.act = Do.None; return; }
     }
     if (m.actT > 0.25 && m.actT < 0.3 && this.rnd() < L.kread) { planShot(s, p, p.p[0], p.p[2], 27, shot); if (shot.p > 0.1) { m.ay = shot.y; m.az = shot.z; } } // last look at the keeper
-    m.inp.curl = m.curl; const l = dist(m.ax, m.az, p.p[0], p.p[2]) || 1; this.go(m, p.p[0] + (m.ax - p.p[0]) / l * 3, p.p[2] + (m.az - p.p[2]) / l * 3, 0.45, 0.2); void d;
+    m.inp.curl = m.curl; const l = dist(m.ax, m.az, p.p[0], p.p[2]) || 1; this.go(m, p.p[0] + (m.ax - p.p[0]) / l * 3, p.p[2] + (m.az - p.p[2]) / l * 3, 0.45, 0.2);
   }
   private doPass(s: MatchState, p: PlayerState, m: Mind): void {
     const o = s.players[m.mate], lob = m.act === Do.Lob; if (!o || m.actT > 0.95) { m.banned = m.mate; m.act = Do.None; m.nextT = 0; return; }
@@ -339,7 +339,7 @@ export class BotBrain {
     const n = m.inp; let dx = m.gx - p.p[0], dz = m.gz - p.p[2]; const D = Math.sqrt(dx * dx + dz * dz); let mag = 0;
     if (!m.still && D > 1e-3) { const slack = m.sx * m.sx + m.sz * m.sz > 0.02 ? m.arrive * 0.6 : m.arrive; if (D > slack) mag = clamp(D / (m.hurry > 0.4 ? 0.9 : 1.8), 0.25, 1); dx /= D; dz /= D; }
     if (mag > 0 && !m.still) { // do not run into people who are not the target
-      for (let i = 0; i < NUM_PLAYERS; i++) if (i !== p.id && i !== s.ball.owner) { const o = s.players[i], x = p.p[0] - o.p[0], z = p.p[2] - o.p[2], q = x * x + z * z; if (q < 2.2 && q > 1e-4 && -(x * dx + z * dz) > 0) { const l = Math.sqrt(q), k = (1.5 - l) * 0.9, t = -x * dz + z * dx > 0 ? 1 : -1; dx += -dz * t * k + x / l * k * 0.3; dz += dx * 0 + (dx === dx ? 0 : 0) + z / l * k * 0.3 + p.p[2] * 0; } }
+      for (let i = 0; i < NUM_PLAYERS; i++) if (i !== p.id && i !== s.ball.owner) { const o = s.players[i], x = p.p[0] - o.p[0], z = p.p[2] - o.p[2], q = x * x + z * z; if (q < 2.2 && q > 1e-4 && -(x * dx + z * dz) > 0) { const l = Math.sqrt(q), k = (1.5 - l) * 0.9, t = -x * dz + z * dx > 0 ? 1 : -1, dx0 = dx; dx += -dz * t * k + x / l * k * 0.3; dz += dx0 * t * k + z / l * k * 0.3; } }
       const l = Math.sqrt(dx * dx + dz * dz) || 1; dx /= l; dz /= l;
     }
     const f = 1 - Math.exp(-11 * dt); m.sx += (dx * mag - m.sx) * f; m.sz += (dz * mag - m.sz) * f;
@@ -359,5 +359,4 @@ export class BotBrain {
     const taps = BTN.PASS | BTN.LOB | BTN.TACKLE | BTN.SKILL; n.btn &= ~(p.prevBtn & taps); if (this.poke === p.id) { n.btn &= ~BTN.SPRINT; this.poke = -1; }
   }
 }
-let SX = 0, SZ = 0; const free = [0, 0, 0], cx = [0, 0, 0], cz = [0, 0, 0], code = [0, 0, 0], prev = new Int8Array(NUM_PLAYERS).fill(-1);
-void STEPS; void BOX_L;
+let SX = 0, SZ = 0; const free = [0, 0, 0], cx = [0, 0, 0], cz = [0, 0, 0], code = [0, 0, 0];   // scratch, refilled on every use

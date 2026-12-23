@@ -74,7 +74,7 @@ export class Room {
   }
 
   /** Socket gone: a bot plays on; the seat is kept for the grace period. */
-  onDisconnect(m: Member): void { if (m.body >= 0) { m.loaded = false; this.setBot(m.body, true); } this.changed(); }
+  onDisconnect(m: Member): void { m.afk = false; if (m.body >= 0) { m.loaded = false; this.setBot(m.body, true); } this.changed(); }
 
   remove(m: Member): void {
     const i = this.members.indexOf(m); if (i < 0) return;
@@ -114,7 +114,7 @@ export class Room {
     this.setup = { seed, duration: this.duration, difficulty: this.difficulty, stadium: this.stadium, slots: makeSlots(here) };
     this.match = new Match(this.setup); this.brain = new BotBrain(seed, this.difficulty);
     this.driver.fill(null); this.inputs.fill(undefined); this.evs.length = 0; this.running = false; this.startBy = performance.now() + LOAD_WAIT_MS;
-    for (const m of this.members) { m.ready = false; m.loaded = false; m.body = m.connected ? m.id : -1; if (m.body >= 0) m.resetInputs(this.match.state.players[m.body].yaw); }
+    for (const m of this.members) { m.ready = false; m.loaded = false; m.afk = false; m.body = m.connected ? m.id : -1; if (m.body >= 0) m.resetInputs(this.match.state.players[m.body].yaw); }
     this.botIds = this.match.state.players.filter(p => p.bot).map(p => p.id);
     this.log(`room ${this.code}: match, ${here.length} human(s), ${this.stadium}, ${this.duration}s, difficulty ${this.difficulty}`);
     for (const m of here) m.send({ t: 'match', setup: this.setup, you: m.body, state: this.match.state });
@@ -137,7 +137,7 @@ export class Room {
       this.running = true; this.last = now; this.acc = 0;
     }
     this.acc += (now - this.last) / 1000; this.last = now;
-    if (!this.members.some(m => m.loaded)) { this.acc = 0; return; } // nobody watching: hold the match
+    if (!this.members.some(m => m.loaded || (m.afk && m.connected))) { this.acc = 0; return; } // nobody watching: hold the match
     let n = Math.floor(this.acc / DT + 1e-6);
     this.acc -= n * DT;
     if (n > MAX_CATCH_UP) { this.stats.dropped += n - MAX_CATCH_UP; n = MAX_CATCH_UP; }
@@ -163,7 +163,7 @@ export class Room {
   private sendSnapshot(): void {
     const t0 = performance.now(), b = encodeSnapshot(this.match!.state, this.inputs, this.evs); this.evs.length = 0;
     for (const m of this.members) {
-      if (!m.loaded || !m.connected) continue;
+      if (!(m.loaded || m.afk) || !m.connected) continue; // a hidden tab stays in the picture so that it can return at once
       const c = new Uint8Array(b.length + FRAME_HEAD); c[0] = 0x82; c[1] = 126; c[2] = b.length >> 8; c[3] = b.length & 255; c.set(b, FRAME_HEAD);
       patchSnapshot(c.subarray(FRAME_HEAD), m.newest, m.newest - this.match!.state.tick); m.sendFrame(c);
     }
