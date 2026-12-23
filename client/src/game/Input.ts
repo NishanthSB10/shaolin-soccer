@@ -58,8 +58,10 @@ export class Input {
       if (this.locked) { this.lockSeen = true; return; }
       this.releaseAll(); if (was && this.wantLock && this.active) this.onRelease();             // the browser took it (Esc, alt-tab)
     }, o);
+    document.addEventListener('pointerlockerror', () => this.onLockError(), o);                   // browsers whose requestPointerLock returns no promise
     addEventListener('gamepaddisconnected', () => { if (this.device === 'pad') { this.releaseAll(); if (this.active) this.onRelease(); } }, o);
   }
+  private onLockError: () => void = () => {};
   onWheel: (dir: number) => void = () => {};
   dispose() { this.ac.abort(); clearTimeout(this.lockTimer); }
   rebind() { this.map.clear(); const k = this.settings().keys ?? {}; ACTIONS.forEach((a, i) => { const c = boundTo(k, a.id); if (c) { const l = this.map.get(c); if (l) l.push(i); else this.map.set(c, [i]); } }); }
@@ -75,6 +77,7 @@ export class Input {
       if ((e as DOMException)?.name !== 'NotSupportedError') return retry();
       try { Promise.resolve(this.canvas.requestPointerLock() as unknown).catch(retry); } catch { retry(); }
     };
+    this.onLockError = retry;
     try { Promise.resolve(this.canvas.requestPointerLock({ unadjustedMovement: true }) as unknown).catch(again); } catch (e) { again(e); }
   }
   get needsLock() { return !this.noLock && this.device === 'mouse'; }
