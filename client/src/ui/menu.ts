@@ -37,9 +37,8 @@ export function createMenu(root: HTMLElement, app: IApp): IMenu {
   function back() {
     ui('back'); const n = cur;
     if (n === 'pause') return app.resume();
-    if (n === 'lobby') { app.net.leave(); }
-    if (n === 'online') app.net.leave();
-    if (stack.length > 1) { stack.pop(); if (n === 'lobby' && stack.at(-1) === 'online') { /* keep the name and code */ } render(); }
+    if (n === 'lobby' || n === 'online') { refresh = null; app.net.leave(); }          // leaving fires a change: this screen must not answer it
+    if (stack.length > 1) { stack.pop(); render(); }
   }
   function render() {
     const n = stack.at(-1)!; cur = n; refresh = null; capture = null; clearInterval(tick);
@@ -199,7 +198,7 @@ export function createMenu(root: HTMLElement, app: IApp): IMenu {
     if (el.hidden) return; if (capture) { e.stopImmediatePropagation(); capture(e, e.code); return; }
     const a = document.activeElement as HTMLInputElement | null, typing = a?.tagName === 'INPUT' && a.type !== 'range';
     if (e.code === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); if (typing) a!.blur(); if (cur !== 'home' && cur !== 'loading' && cur !== 'end') back(); return; }
-    if (typing) { e.stopPropagation(); if (e.code !== 'ArrowDown' && e.code !== 'ArrowUp') return; }
+    if (typing && e.code !== 'ArrowDown' && e.code !== 'ArrowUp') return;
     const d = ({ ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] } as Record<string, number[]>)[e.code]; if (!d || (a?.type === 'range' && d[0])) return; e.preventDefault(); move(d[0], d[1]);
   }, true);
   function move(dx: number, dy: number) {

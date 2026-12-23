@@ -28,11 +28,11 @@ export function createHud(root: HTMLElement, appArg?: IApp): IHud {
   const chiFill = ink('enso', 'fill'), glyphs = new Map<PowerKind, HTMLElement>(), chiGlyph = mk('cg'), chiKey = h('span', { class: 'key' }), chi = mk('chi', ink('enso', 'base'), chiFill, chiGlyph, chiKey), stamI = h('i'), stam = mk('stam', stamI), meBox = mk('mebox', chi, stam);
   // crosshair
   const arc = svg('circle', { class: 'arc', cx: '40', cy: '40', r: '30', 'stroke-dasharray': `${ARC} 999`, 'stroke-dashoffset': String(ARC), transform: 'rotate(140.4 40 40)' }) as SVGCircleElement, arcBg = svg('circle', { class: 'arcbg', cx: '40', cy: '40', r: '30', 'stroke-dasharray': `${ARC} 999`, transform: 'rotate(140.4 40 40)' });
-  const curlL = svg('path', { class: 'curl', d: 'M12 26C6 33 6 47 12 54M12 26l-1 7M12 26l-6.500 3' }), curlR = svg('path', { class: 'curl', d: 'M68 26C74 33 74 47 68 54M68 26l1 7M68 26l6.500 3' });
+  const curlL = svg('path', { class: 'curl', d: 'M-1 33l-7 7 7 7' }), curlR = svg('path', { class: 'curl', d: 'M81 33l7 7-7 7' });
   const dot = svg('circle', { cx: '40', cy: '40', r: '2.8', class: 'dot' }), chg = svg('g', { class: 'chg' }, arcBg, arc, curlL, curlR), cross = svg('svg', { class: 'cross', viewBox: '0 0 80 80' }, dot, chg) as SVGSVGElement, Cross = new Slot(cross), Cur = new Slot(mk('cursor', h('i')));
   // world markers
   const tags = Array.from({ length: NUM_PLAYERS }, () => { const nm = h('span'), e = mk('tag', nm, h('i')); return { s: new Slot(e), n: new Slot(nm), bub: null as HTMLElement | null, until: 0, big: '' }; });
-  const passM = new Slot(mk('passm', svg('svg', { viewBox: '0 0 24 24' }, svg('path', { d: 'M3 6l9 8 9-8M3 13l9 8 9-8' })))), ballA = new Slot(mk('balla', svg('svg', { viewBox: '0 0 40 40' }, svg('path', { d: 'M20 3c4 7 8 10 14 12-5 1-9 1-14 1s-9 0-14-1c6-2 10-5 14-12z' }), svg('circle', { cx: '20', cy: '27', r: '7' }))));
+  const passM = new Slot(mk('passm', svg('svg', { viewBox: '0 0 24 24' }, svg('path', { d: 'M3 6l9 8 9-8M3 13l9 8 9-8' })))), ballA = new Slot(mk('balla', svg('svg', { viewBox: '0 0 40 40' }, svg('path', { d: 'M9 13L20 4l11 9' }), svg('circle', { cx: '20', cy: '23', r: '7' }))));
   // radar
   const cv = h('canvas', { class: 'radar', width: 336, height: 224 }), g = cv.getContext('2d')!, RW = 336, RH = 224;
   // messages
