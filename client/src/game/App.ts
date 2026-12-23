@@ -35,7 +35,7 @@ export class App implements IApp {
     let lost = 0; canvas.addEventListener('webglcontextlost', () => { this.pause(); lost = window.setTimeout(() => notice('The graphics driver restarted', 'The browser lost its connection to the graphics card. Reload to carry on; your settings are kept.', ['Reload', () => location.reload()]), 2500); });
     canvas.addEventListener('webglcontextrestored', () => { clearTimeout(lost); document.querySelector('.g-full')?.remove(); });      // the engine rebuilds itself
     if (!navigator.webdriver || query.has('notice')) { const soft = gpuProblem(this.engine.renderer.getContext()); if (soft) toast('Your browser is drawing without the graphics card, so the game will be slow. Turn on "Use graphics acceleration" in the browser settings, then restart it.'); }
-    this.net.onMatch?.(m => { void this.enter(m, null, m.setup.stadium); }); this.net.onMatchEnd?.(() => this.backToLobby()); this.net.onChat?.((id, who) => this.hud.chat?.(who, id));
+    this.net.onMatch?.(m => { void this.enter(m, null, m.setup.stadium); }); this.net.onMatchEnd?.(() => this.backToLobby()); this.net.onChat?.((id, who) => { if (who !== this.scene?.session.me) this.hud.chat?.(who, id); });
     this.menu.show('home'); this.stadiumWant = (query.get('stadium') as StadiumId) || 'dragon';
     this.ready = this.useStadium(this.stadiumWant).then(() => undefined);
     requestAnimationFrame(this.loop);
@@ -115,7 +115,7 @@ export class App implements IApp {
   async training(char: CharId) { const t = new Training(this.settings, char), setup = trainingSetup(char, this.settings.name, this.stadiumWant); await this.enter(new Net.LocalMatch(setup, t.me, { beforeTick: s => t.beforeTick(s) }), t, setup.stadium); }
 
   private async enter(session: IMatchSession, training: Training | null, stadium: StadiumId) {
-    const run = ++this.run; this.closeScene(); this.heroSeq++; this.heroKey = ''; this.dropHero(); this.heroW.set(0); this.state = 'loading'; this.menu.show('loading'); this.menu.progress(0, 'Opening the gates');
+    const run = ++this.run; this.closeScene(); this.heroSeq++; this.heroKey = ''; this.dropHero(); this.heroW.set(0); this.state = 'loading'; this.menu.show('loading', { stadium, title: training ? 'Training' : undefined }); this.menu.progress(0, 'Opening the gates'); void (this.audio as { load?(): Promise<unknown> }).load?.()?.catch?.(() => { /* silent match rather than none */ });
     let sc: MatchScene | null = null;
     try {
       let a = 0, b = 0; const step = () => { if (run === this.run) this.menu.progress(0.35 * a + 0.3 * b, b < 1 ? 'Opening the gates' : 'Waking the masters'); };
@@ -140,7 +140,7 @@ export class App implements IApp {
       case 'camera': s.rig.toggle(s.session.me); this.settings.cam = s.rig.mode; storeSettings(this.settings); if (s.training) s.training.switchedCam = true; break;
       case 'reset': s.training?.reset(); break;
       case 'shoot': case 'jump': s.rig.skip(); break;
-      case 'chat1': case 'chat2': case 'chat3': case 'chat4': if (this.input.device === 'pad' && s.session.online) this.net.send({ t: 'chat', id: Number(a[4]) - 1 }); break;      // the HUD listens to the keyboard itself
+      case 'chat1': case 'chat2': case 'chat3': case 'chat4': { const id = Number(a[4]) - 1; if (s.session.me < 0) break; this.hud.chat?.(s.session.me, id); if (s.session.online) this.net.send({ t: 'chat', id }); break; }
     }
   }
   private pause() {
