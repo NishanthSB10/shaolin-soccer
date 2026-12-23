@@ -87,7 +87,7 @@ diffuseColor.rgb=alb;`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=dsRough;')
         .replace('#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(dsN,0.)).xyz);')
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-reflectedLight.directDiffuse*=dsMaskV; reflectedLight.directSpecular*=dsMaskV; reflectedLight.indirectDiffuse*=mk.g*.8+.2;
+reflectedLight.directDiffuse*=dsMaskV; reflectedLight.directSpecular*=dsMaskV*.5; reflectedLight.indirectSpecular*=mix(.55,1.,uWet); reflectedLight.indirectDiffuse*=mk.g*.8+.2;
 { vec3 g=dsLedGlow(vW); reflectedLight.indirectDiffuse+=g*diffuseColor.rgb*mk.g; }
 #if WET
 { vec3 Rw=reflect(-Vd,dsN); float fr=.03+.97*pow(1.-max(dot(Vd,dsN),0.),5.); reflectedLight.indirectSpecular+=dsLedReflect(vW,Rw,dsRough)*fr*uWet; }
@@ -125,7 +125,7 @@ reflectedLight.directDiffuse*=dsMaskV; reflectedLight.directSpecular*=dsMaskV; r
       vertexShader: /* glsl */`
 #include <common>
 #include <lights_pars_begin>
-attribute vec4 aA; attribute vec3 aB; attribute vec4 iT; uniform vec3 uCamP; uniform float uR0,uR1,uT,uWet,uEnvI; uniform sampler2D uMask; uniform samplerCube uEnv; varying vec3 vC; ${TURF_GLSL}
+attribute vec4 aA; attribute vec3 aB; attribute vec4 iT; uniform vec3 uCamP; uniform float uR0,uR1,uT,uWet,uEnvI; uniform sampler2D uMask; uniform samplerCube uEnv; centroid varying vec3 vC; ${TURF_GLSL}
 #if NUM_DIR_LIGHT_SHADOWS > 0
 uniform mat4 directionalShadowMatrix[NUM_DIR_LIGHT_SHADOWS]; uniform highp sampler2DShadow directionalShadowMap[NUM_DIR_LIGHT_SHADOWS];
 #endif
@@ -152,13 +152,13 @@ void main(){
     #if NUM_DIR_LIGHT_SHADOWS > 0
     if(i==0){ vec4 sc=directionalShadowMatrix[0]*vec4(pos+vec3(0.,.02,0.),1.); sc.xyz/=sc.w; sh=texture(directionalShadowMap[0],vec3(sc.xy,sc.z-.0008)); }
     #endif
-    float nl=max(dot(N,ld),0.); float tr=pow(max(dot(-V,ld),0.),3.)*.55*t; float sp=pow(max(dot(normalize(ld+V),N),0.),28.)*(.10+.5*uWet)*t; L+=directionalLights[i].color*sh*mk.r*(nl+tr)*RECIPROCAL_PI+directionalLights[i].color*sh*mk.r*sp*.25/max(alb.g*8.,.2); }
+    float nl=max(dot(N,ld),0.); float tr=pow(max(dot(-V,ld),0.),3.)*.55*t; float sp=pow(max(dot(normalize(ld+V),N),0.),7.)*(.16+.5*uWet)*(.4+.6*t); L+=directionalLights[i].color*sh*mk.r*(nl+tr)*RECIPROCAL_PI+directionalLights[i].color*sh*mk.r*sp*.25/max(alb.g*8.,.2); }
   #endif
   #if NUM_POINT_LIGHTS > 0
   for(int i=0;i<NUM_POINT_LIGHTS;i++){ vec3 lp=(inverse(viewMatrix)*vec4(pointLights[i].position,1.)).xyz-pos; float ds=length(lp); L+=pointLights[i].color*getDistanceAttenuation(ds,pointLights[i].distance,pointLights[i].decay)*(max(dot(N,lp/ds),0.)*.8+.2)*RECIPROCAL_PI; }
   #endif
   vC=alb*L*occ; gl_Position=projectionMatrix*viewMatrix*vec4(pos,1.);
-}`, fragmentShader: 'varying vec3 vC; void main(){ gl_FragColor=vec4(vC,1.); }' });
+}`, fragmentShader: 'centroid varying vec3 vC; void main(){ gl_FragColor=vec4(clamp(vC,vec3(.002),vec3(20.)),1.); }' });
     Object.assign(this.bladeMat.uniforms, this.U); let sd = 5; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
     const patch = (n: number, segs: number, extra: number, max: number, r: number) => {
       const A: number[] = [], B: number[] = [], I: number[] = []; const s = Math.ceil(Math.sqrt(n));
