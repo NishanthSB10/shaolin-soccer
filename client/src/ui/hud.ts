@@ -29,7 +29,7 @@ export function createHud(root: HTMLElement, appArg?: IApp): IHud {
   // crosshair
   const arc = svg('circle', { class: 'arc', cx: '40', cy: '40', r: '30', 'stroke-dasharray': `${ARC} 999`, 'stroke-dashoffset': String(ARC), transform: 'rotate(140.4 40 40)' }) as SVGCircleElement, arcBg = svg('circle', { class: 'arcbg', cx: '40', cy: '40', r: '30', 'stroke-dasharray': `${ARC} 999`, transform: 'rotate(140.4 40 40)' });
   const curlL = svg('path', { class: 'curl', d: 'M12 26C6 33 6 47 12 54M12 26l-1 7M12 26l-6.500 3' }), curlR = svg('path', { class: 'curl', d: 'M68 26C74 33 74 47 68 54M68 26l1 7M68 26l6.500 3' });
-  const dot = svg('circle', { cx: '40', cy: '40', r: '2.300', class: 'dot' }), chg = svg('g', { class: 'chg' }, arcBg, arc, curlL, curlR), cross = svg('svg', { class: 'cross', viewBox: '0 0 80 80' }, dot, chg) as SVGSVGElement, Cross = new Slot(cross), Cur = new Slot(mk('cursor', h('i')));
+  const dot = svg('circle', { cx: '40', cy: '40', r: '2.8', class: 'dot' }), chg = svg('g', { class: 'chg' }, arcBg, arc, curlL, curlR), cross = svg('svg', { class: 'cross', viewBox: '0 0 80 80' }, dot, chg) as SVGSVGElement, Cross = new Slot(cross), Cur = new Slot(mk('cursor', h('i')));
   // world markers
   const tags = Array.from({ length: NUM_PLAYERS }, () => { const nm = h('span'), e = mk('tag', nm, h('i')); return { s: new Slot(e), n: new Slot(nm), bub: null as HTMLElement | null, until: 0, big: '' }; });
   const passM = new Slot(mk('passm', svg('svg', { viewBox: '0 0 24 24' }, svg('path', { d: 'M3 6l9 8 9-8M3 13l9 8 9-8' })))), ballA = new Slot(mk('balla', svg('svg', { viewBox: '0 0 40 40' }, svg('path', { d: 'M20 3c4 7 8 10 14 12-5 1-9 1-14 1s-9 0-14-1c6-2 10-5 14-12z' }), svg('circle', { cx: '20', cy: '27', r: '7' }))));
@@ -115,7 +115,7 @@ export function createHud(root: HTMLElement, appArg?: IApp): IHud {
       const cx = cam.position.x, cz = cam.position.z, cy = cam.position.y, now = performance.now();
       for (let i = 0; i < s.players.length; i++) {
         const p = s.players[i], t = tags[i], talk = t.until > now, mate = me ? p.team === me.team : true, self = i === f.me; if (cine || (self && !wide) || (!mate && !talk && !(wide && s.ball.owner === i))) { t.s.op(0); continue; }
-        project(p.p[0], p.p[1] + (p.act === 'slide' || p.act === 'knockdown' ? 1.1 : 2.12), p.p[2], cam); if (!P.on) { t.s.op(0); continue; }
+        project(p.p[0], p.p[1] + (p.act === 'slide' || p.act === 'knockdown' ? 1.1 : 2.12), p.p[2], cam); if (!P.on || (P.y < 5.2 * rem && Math.abs(P.x - W / 2) < 13 * rem)) { t.s.op(0); continue; }
         const d = Math.hypot(p.p[0] - cx, p.p[1] - cy, p.p[2] - cz); t.s.op(talk ? 1 : wide ? (self ? 1 : .75) : Math.max(.35, Math.min(.95, 1.15 - d / 48))); t.s.at(P.x, P.y, wide ? 1 : Math.max(.78, Math.min(1.08, 1.12 - d / 90))); t.n.text(self ? 'You' : nameOf(i)); const b = self ? 'me' : p.team ? 'b' : 'a'; if (t.big !== b) { t.big = b; (t.s.el as HTMLElement).style.setProperty('--tc', self ? 'var(--saffron)' : TEAM_UI[p.team].ink); }
       }
       const pt = hi.passTarget; if (pt >= 0 && me && !cine) { const p = s.players[pt]; project(p.p[0], p.p[1] + (wide ? 2.9 : 2.62), p.p[2], cam); passM.op(P.on ? 1 : 0); if (P.on) passM.at(P.x, P.y); } else passM.op(0);
