@@ -5,7 +5,7 @@ import { COMMON, OUT, PREMUL, clamp, shared } from './core';
 const HIST = 512, SEG = 96, GAP = .09;
 /** A serpentine dragon that follows a recorded path. Feed the head with `lead`, it coils around that path. */
 export class Dragon {
-  mesh: THREE.Mesh; on = false; diss = 1; scale = .62; amp = 0; ampTo = 0; private h = new Float32Array(HIST * 3); private n = 0; private hd = 0; private lx = 0; private ly = 0; private lz = 0; private d = new Float32Array(SEG * 3 * 4); private tex: THREE.DataTexture; private u; phase = 0; speed = 0; readonly length: number;
+  mesh: THREE.Mesh; on = false; diss = 1; scale = .62; amp = 0; ampTo = 0; private h = new Float32Array(HIST * 3); private n = 0; private hd = 0; private lx = 0; private ly = 0; private lz = 0; private d = new Float32Array(SEG * 3 * 4); private tex: THREE.DataTexture; private u; phase = 0; private tmp = new Float32Array(SEG * 3); readonly length: number;
   constructor(geo: THREE.BufferGeometry, color: THREE.Color) {
     this.length = 8.7; this.tex = new THREE.DataTexture(this.d, SEG, 3, THREE.RGBAFormat, THREE.FloatType); this.tex.minFilter = this.tex.magFilter = THREE.NearestFilter; this.u = { tP: { value: this.tex }, uScale: { value: .62 }, uDiss: { value: 1 }, uCol: { value: color }, uHead: { value: new THREE.Vector3() }, uLen: { value: this.length } };
     const m = new THREE.ShaderMaterial({ uniforms: shared(this.u), ...PREMUL, depthWrite: true, side: THREE.DoubleSide, vertexShader: COMMON + /* glsl */`
@@ -44,6 +44,8 @@ void main(){ float dc=distance(cameraPosition,vW); vec3 v=(cameraPosition-vW)/dc
       let q = nx * tx + ny * ty + nz * tz; nx -= tx * q; ny -= ty * q; nz -= tz * q; q = Math.hypot(nx, ny, nz) || 1; nx /= q; ny /= q; nz /= q; const bx = ty * nz - tz * ny, by = tz * nx - tx * nz, bz = tx * ny - ty * nx;
       const s = i * GAP, w = this.amp * Math.min(1, s / 1.6) * (1 - .35 * i / SEG), f = this.phase - s * 1.55, c = Math.cos(f) * w, e = Math.sin(f) * w; px = h[o] + nx * c + bx * e; py = Math.max(h[o + 1] + ny * c + by * e, .20); pz = h[o + 2] + nz * c + bz * e; const j = i * 4; d[j] = px; d[j + 1] = py; d[j + 2] = pz;
     }
+    // round off kinks (the path turns sharply where the ball leaves the foot)
+    for (let pass = 0, t = this.tmp; pass < 2; pass++) { for (let i = 0; i < SEG; i++) { const r = Math.min(5, i, SEG - 1 - i); let x = 0, y = 0, z = 0; for (let j = i - r; j <= i + r; j++) { const o = j * 4; x += d[o]; y += d[o + 1]; z += d[o + 2]; } const q = 1 / (2 * r + 1), o = i * 3; t[o] = x * q; t[o + 1] = y * q; t[o + 2] = z * q; } for (let i = 0; i < SEG; i++) { d[i * 4] = t[i * 3]; d[i * 4 + 1] = t[i * 3 + 1]; d[i * 4 + 2] = t[i * 3 + 2]; } }
     // frames of the coiled curve: the back of the dragon stays up as far as possible
     nx = 0; ny = 1; nz = 0;
     for (let i = 0; i < SEG; i++) {

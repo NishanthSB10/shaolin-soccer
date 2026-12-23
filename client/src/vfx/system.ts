@@ -39,7 +39,7 @@ export class System {
     const sc = this.engine.scene, h = this.hemi, e = sc.environment ? (sc.environmentIntensity ?? 1) : 0; if (h) { U.uAmbT.value.copy(h.color).multiplyScalar(h.intensity * .3183); U.uAmbB.value.copy(h.groundColor).multiplyScalar(h.intensity * .3183); } else { U.uAmbT.value.setRGB(0, 0, 0); U.uAmbB.value.setRGB(0, 0, 0); }
     if (e > 0) { this.tmp.setRGB(.55, .62, .75).multiplyScalar(e * .55); U.uAmbT.value.add(this.tmp); this.tmp.setRGB(.24, .27, .22).multiplyScalar(e * .55); U.uAmbB.value.add(this.tmp); }
     // energy effects are authored for exposure 1; night stadiums raise the exposure, so scale back part of the way
-    const ex = this.engine.renderer.toneMappingExposure || 1; U.uGain.value = clamp(1 / Math.sqrt(ex), .45, 1.6);
+    const ex = (this.engine as unknown as { look?: { exposure: number } }).look?.exposure || 1; U.uGain.value = clamp(1 / Math.sqrt(ex), .45, 1.6);
   }
   end(simDt: number, camera: THREE.Camera) {
     const t = this.now; this.smoke.tick(t); this.glow.tick(t); this.flakes.tick(t); this.chunks.tick(t); this.rib.tick(t); this.dec.tick(t); this.wav.tick(t); this.dragon.tick(simDt); this.palms.tick(simDt); this.cyc.tick(simDt); this.sheath.tick(simDt); this.weather.tick(simDt, camera);
