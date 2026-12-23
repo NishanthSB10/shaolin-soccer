@@ -1,6 +1,6 @@
 /** Client-side contract between modules. Lead-owned: ask before changing. */
 import type * as THREE from 'three';
-import type { CamMode, CharId, Frame, MatchSetup, SimEvent, StadiumId, Team, Vec3 } from '@ds/shared';
+import type { CamMode, CharId, Frame, MatchSetup, MatchState, PlayerInput, SimEvent, StadiumId, Team, Vec3 } from '@ds/shared';
 
 export type Quality = 'low' | 'medium' | 'high' | 'ultra';
 
@@ -77,6 +77,37 @@ export interface INet {
   onError(cb: (msg: string) => void): () => void;
   create(name: string): Promise<void>; join(code: string, name: string): Promise<void>; leave(): void;
   send(m: import('@ds/shared').ClientMsg): void;
+  // ---- additions (NET), see docs/NET.md ----
+  statusText?: string;                                  // human text while waking / connecting / reconnecting ("Waking up the match server…")
+  match?: IMatchSession | null;                         // running online match (NetMatch), null in the lobby
+  onMatch?(cb: (m: IMatchSession) => void): () => void; // a match started, or we joined one in progress: load and enter it
+  onMatchEnd?(cb: () => void): () => void;              // back to the lobby (results are over, the match was abandoned or we left)
+  onChat?(cb: (id: number, who: number) => void): () => void;   // quick chat id from player id `who`
+}
+
+/** net/ (NET) — a running match. LocalMatch (offline: Match + bots here) and NetMatch (online: prediction + rollback) are the same to GAME.
+ *  Per rendered frame: `const events = m.advance(dt, sample)`, then draw `m.view`. */
+export interface IMatchSession {
+  readonly online: boolean;
+  readonly setup: MatchSetup;                           // names and bot flags stay up to date when people join or leave
+  me: number;                                           // local player's id, -1 = spectating
+  /** Interpolated to this instant, with network corrections smoothed out. One reused object: read it this frame, never keep or change it. */
+  readonly view: MatchState;
+  /** The two newest 60 Hz ticks (raw, unsmoothed) and where `view` lies between them. */
+  readonly prev: MatchState; readonly cur: MatchState; readonly alpha: number;
+  /** Runs 0..n sim ticks. `sample` fills the local input once per tick (mx, mz, yaw, pitch, btn, curl; seq is ours).
+   *  Returns the events to play this frame, each exactly once (reused array). dt = real seconds. */
+  advance(dt: number, sample: (out: PlayerInput, tick: number) => void): SimEvent[];
+  paused: boolean;                                      // offline only; ignored online
+  readonly stats: SessionStats;
+  dispose(): void;                                      // offline: frees; online: leaves the match view (net.leave() leaves the room)
+}
+export interface SessionStats {
+  ping: number;                                         // ms, smoothed
+  lead: number;                                         // ticks the local sim runs ahead of the newest snapshot
+  resim: number; resimMs: number;                       // ticks re-simulated by the last rollback, and its cost
+  errMe: number; errBall: number;                       // last prediction corrections, metres
+  stalled: boolean;                                     // connection trouble right now (show an icon)
 }
 export interface Settings {
   name: string; quality: Quality | 'auto'; cam: CamMode; fov: number; sens: number; invertY: boolean; toggleSprint: boolean;
