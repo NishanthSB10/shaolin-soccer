@@ -82,7 +82,7 @@ vec3 mk=texture2D(uMask,vec2(P.x/${F(PITCH_X * 2)}+.5,P.y/${F(PITCH_Z * 2)}+.5))
 float ns=1./(1.+dsDist*dsDist*.012); dsN=normalize(vec3((gn.x*2.-1.)*ns*.85,1.,(gn.y*2.-1.)*ns*.85)); dsRough=mix(.62,.88,clamp(gn.b*.9,0.,1.)); alb*=mix(gn.b*1.1,1.,far*.6);
 float pud=0.;
 #if WET
-pud=uWet*smoothstep(.5,.72,texture2D(uNoise,P*.043+.13).g*.75+texture2D(uNoise,P*.19).r*.3+wear*.25); alb*=mix(1.,.62,uWet); float hw=mix(.42,.06,pud*smoothstep(.75,.3,gc.a*(1.-pud*.7))); dsRough=mix(dsRough,hw,uWet); dsN=normalize(mix(dsN,vec3(0.,1.,0.),pud*.92)); vec2 rp=dsRipple(P*1.6,uT)*uWet*pud/(1.+dsDist*.12); dsN=normalize(dsN+vec3(rp.x,0.,rp.y)*.35);
+pud=uWet*smoothstep(.58,.86,texture2D(uNoise,P*.043+.13).g*.75+texture2D(uNoise,P*.19).r*.3+wear*.25); alb*=mix(1.,.70,uWet)*mix(1.,.80,pud); float hw=mix(.42,.06,pud*smoothstep(.75,.3,gc.a*(1.-pud*.7))); dsRough=mix(dsRough,hw,uWet); dsN=normalize(mix(dsN,vec3(0.,1.,0.),pud*.92)); vec2 rp=dsRipple(P*1.6,uT)*uWet*pud/(1.+dsDist*.12); dsN=normalize(dsN+vec3(rp.x,0.,rp.y)*.35);
 #endif
 diffuseColor.rgb=alb;`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=dsRough;')
@@ -91,7 +91,7 @@ diffuseColor.rgb=alb;`)
 reflectedLight.directDiffuse*=dsMaskV; reflectedLight.directSpecular*=dsMaskV*.34; reflectedLight.indirectSpecular*=mix(.55,1.,uWet); reflectedLight.indirectDiffuse*=mk.g*.8+.2;
 { vec3 g=dsLedGlow(vW); reflectedLight.indirectDiffuse+=g*diffuseColor.rgb*mk.g; }
 #if WET
-{ vec3 Rw=reflect(-Vd,dsN); float fr=.03+.97*pow(1.-max(dot(Vd,dsN),0.),5.); reflectedLight.indirectSpecular+=dsLedReflect(vW,Rw,dsRough)*fr*uWet; }
+{ vec3 Rw=reflect(-Vd,dsN); float fr=.03+.97*pow(1.-max(dot(Vd,dsN),0.),5.); reflectedLight.indirectSpecular+=dsLedReflect(vW,Rw,dsRough)*fr*uWet*.42; }
 #endif`)
         .replace('#include <fog_fragment>', ' gl_FragColor.rgb=max(gl_FragColor.rgb,vec3(0.));\n#include <fog_fragment>');
     };
@@ -146,7 +146,7 @@ void main(){
   float w=(.0011+.0007*rnd+dist*.00042)*(1.-t*t); vec3 pos=vec3(p.x,0.,p.y); pos.y+=h*t*(1.-.18*t); pos.xz+=lean*h*t*t+sd*aB.y*w;
   vec3 N=normalize(vec3(d.x*.45*(1.-t)+sd.x*aB.y*.5,1.,d.y*.45*(1.-t)+sd.y*aB.y*.5)), V=normalize(uCamP-pos);
   vec3 alb=vec3(.0752,.1349,.0292)*macro*mix(vec3(.55,.70,.62),vec3(1.62,1.38,1.22),fract(rnd*5.3)*fract(rnd*5.3)+.12); if(fract(rnd*17.7)>.955) alb=vec3(.2,.17,.08);
-  float vb=dot(normalize(V.xz+1e-5),bend); alb*=1.+str*.17-.24*vb*(1.-abs(V.y)); float ln=dsLine(p); alb=mix(alb,vec3(.62,.64,.6),(1.-smoothstep(-.012,.012,ln))*.92*(1.-.45*wear)*smoothstep(.0,.35,t+.25)); alb*=mix(1.,.62,uWet);
+  float vb=dot(normalize(V.xz+1e-5),bend); alb*=1.+str*.17-.24*vb*(1.-abs(V.y)); float ln=dsLine(p); alb=mix(alb,vec3(.62,.64,.6),(1.-smoothstep(-.012,.012,ln))*.92*(1.-.45*wear)*smoothstep(.0,.35,t+.25)); alb*=mix(1.,.80,uWet);
   float occ=mix(.30,1.30,t)*(1.-press*.25); vec3 L=textureLod(uEnv,vec3(N.x*.4,1.,N.z*.4),6.).rgb*uEnvI*(mk.g*.8+.2);
   #if NUM_DIR_LIGHTS > 0
   for(int i=0;i<NUM_DIR_LIGHTS;i++){ vec3 ld=transformDirectionByInverseViewMatrix(directionalLights[i].direction,viewMatrix); float sh=1.;

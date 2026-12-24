@@ -23,7 +23,7 @@ near=nn_[:,1]>.93; endx=np.abs(nn_[:,0])>.93; far=nn_[:,1]<-.93; tun=far&(np.abs
 sweep(k,R,([(0,0),(0,1.05),(-.05,1.05),(-.05,1.2),(.45,1.2),(.45,.95)],[(PAN,'#1d2630'),(PLAIN,CY,1.6),(PAN,STEEL),(PAN,STEEL),(CON,'#777777')]),runs(~tun))
 on=lambda t,rr: np.any([(lambda i:(i>=a)&(i<b))(np.searchsorted(R.s,np.asarray(t)*S,side='right')-1) for a,b in rr],0)
 ais=(np.arange(30)+.5)/30
-def stand(d0,y0,rows,rr,TR=.82,RI=.45,cols=('#1a5566','#c21f5a'),fill=.95,dens=.55):
+def stand(d0,y0,rows,rr,TR=.82,RI=.45,cols=('#1d2a33','#3a1f30'),fill=.95,dens=.55):
     m2=(R.s[:-1]+R.s[1:])/2
     for i in range(rows):
         d,y=d0+i*TR,y0+i*RI; sweep(k,R,([(d,y),(d+TR,y),(d+TR,y+RI)],[(COR if i%4==0 else CON,'#6d7680'),(PAN,'#4a525c')]),rr); w=(np.sin(m2*.42+i*.9)>.6); ti=np.where(w[:,None],lin(cols[1]),lin(cols[0]))[None]*rng.uniform(.85,1.1,(1,n-1,1)); sweep(k,R,([(d+.36,y+.40),(d+.64,y+.38),(d+.74,y+.80)],[(PLAIN,ti*.8),(SEAT,ti)]),rr)
@@ -32,7 +32,7 @@ def stand(d0,y0,rows,rr,TR=.82,RI=.45,cols=('#1a5566','#c21f5a'),fill=.95,dens=.
             if on(np.array([t]),rr)[0]: p,nn=R.sample(d+.6,y+RI*.25,t); M=rot_y(math.atan2(nn[0],nn[2])); k.box(p,(1.1,RI*.5,.4),PAN,'#9aa4ae',R=M,skip='bk'); p,_=R.sample(d+.4,y+RI*.5+.004,t); k.box(p,(1.1,.02,.05),PLAIN,CY,.8,R=M,skip='bk')
     return d0+rows*TR,y0+rows*RI
 rn,re,rf=runs(near),runs(endx),runs(far&~tun)
-stand(.45,.95,5,rf,cols=('#c21f5a','#1a5566')); de,ye=stand(.45,.95,14,re); d1,y1=stand(.45,.95,14,rn)
+stand(.45,.95,5,rf,cols=('#22303a','#3a1f30')); de,ye=stand(.45,.95,14,re); d1,y1=stand(.45,.95,14,rn)
 for rr,d,y in((rf,.45+5*.82,.95+5*.45),(re,de,ye)): sweep(k,R,([(d,y),(d,y+1.05),(d+.12,y+1.05),(d+.12,-.0)],[(PAN,GR),(PLAIN,PK,3.),(COR,'#3c4854')]),rr)
 # main stand: glazed lounge + upper deck + canopy
 sweep(k,R,([(d1,y1),(d1+3.6,y1),(d1+3.6,y1+3.6)],[(PAVE,'#5a5f66'),(PLA,'#7fb8c8',.35)]),rn); D2,Y2=d1-1.,y1+4.6; sweep(k,R,([(d1+3.6,y1+3.6),(D2+.2,y1+3.6)],[(PAN,GR)]),rn); sweep(k,R,([(D2,y1+3.5),(D2,Y2+1),(D2+.3,Y2+1),(D2+.3,Y2)],[(PAN,DARK),(PLAIN,CY,3.),(PAN,GR)]),rn)
@@ -110,8 +110,8 @@ def junk(p,yaw,s,col):
     k.box(q(-4.6*s,2.5*s,0),(3.6*s,2.*s,2.6*s),WOOD,'#7a2a1a',R=M); [k.box(q((-5.6+i)*s,2.6*s,1.33*s),(.6*s,.8*s,.05),PLAIN,'#ffc271',3.,R=M) for i in range(3)]; hiproof(k,q(-4.6*s,3.5*s,0),yaw,2.4*s,1.8*s,1.*s,'#2c3c40',lift=.35,nu=6,nv=4)
     for mx,mh,mw in((-1.,11.,5.2),(3.6,8.5,3.8)):
         k.cyl(q(mx*s,1*s,0),q(mx*s,(mh+2)*s,0),.14*s,.08*s,7,WOOD,'#4a2c1c'); nb=7; rows=[]
-        for j in range(nb+1): t=j/nb; w0=mw*(1-.25*t); rows.append([q((mx-.28*w0+w0*u+ .5*t)*s,(2.2+(mh-1.4)*t)*s,(.35*math.sin(u*math.pi)+.1)*s) for u in np.linspace(0,1,7)])
-        S_=np.array(rows); k.grid(S_,FAB,col,.22); k.grid(S_[:,::-1],FAB,col,.22); [k.beam(S_[j][0]+V(0,0,.0),S_[j][-1],.09*s,.09*s,WOOD,'#3a2416') for j in range(nb+1)]
+        for j in range(nb+1): t=j/nb; w0=mw*(1-.22*t-.30*t**4+.10*math.sin(t*math.pi)); rows.append([q((mx-.24*w0+w0*u+.5*t)*s,(2.2+(mh-2.4)*t+u*(.25+1.9*t**1.6))*s,(.55*math.sin(u*math.pi)+.12)*s) for u in np.linspace(0,1,9)])
+        S_=np.array(rows); ct=lin(col)[None,None]*np.array([.55+.35*((j*7)%3)/2+.10*rng.random() for j in range(nb)])[:,None,None]*np.linspace(.75,1.05,8)[None,:,None]; k.grid(S_,FAB,ct,.10); k.grid(S_[:,::-1],FAB,ct[:,::-1],.10); [k.box(S_[j][i]+V(0,0,.03),(.05*s,(mh-2.4)/nb*s,.03),FAB,'#2a120c') for i in(0,) for j in range(0)]; [k.beam(S_[j][i],S_[j][i+1],.13*s,.13*s,WOOD,'#2c1a10') for j in range(nb+1) for i in range(0,8)]; k.beam(S_[-1][0],q(mx*s,(mh+2)*s,0),.04,.04,PLAIN,DARK)
     [lantern(k,q(a*s,2.6*s,1.6*s),.26*s) for a in(-2.5,0.5,2.5,5.)]
 junk((-31,-2.6,-62),.12,1.25,'#c8391c'); junk((24,-2.6,-70),-.2,1.5,'#d9952a'); junk((58,-2.6,-58),.35,1.1,'#b02a3a'); junk((-78,-2.6,-84),.3,1.6,'#c8391c'); junk((2,-2.6,-108),.05,1.6,'#c24a22')
 # ---- gantry cranes left and right on the quay
@@ -142,6 +142,6 @@ for x,z in((-20,-29.8),(20,-29.8),(24,29.9),(-24,29.9)): k.box((x,.45,z),(2.2,.9
 def sky(w):
     nt=w.node_tree; e=nt.nodes.new('ShaderNodeTexEnvironment'); im=bpy.data.images.load('/tmp/harbor.hdr'); im.colorspace_settings.name='Non-Color'; e.image=im; nt.links.new(e.outputs[0],nt.nodes['Background'].inputs[0]); nt.nodes['Background'].inputs[1].default_value=2.2
 for sx in(-1,1): L.append(dict(pos=(sx*56.5,15,0),dir=(-sx,-.35,0),size=(20,7),power=2600,color=tuple(lin('#ff5a96') if sx>0 else lin('#5ae0ff')),spread=150))
-B=bake(k,SPP,L,sky=sky); P,N,*_=k.merged(); B=smooth_bake(P,N,B,.8); m=(P[:,1]>1)&(P[:,1]<7)&(N[:,1]>.6)&(np.abs(P[:,0])>45)&(np.abs(P[:,0])<56); med=np.median(B[m].mean(1)); print('median',med); B*=.36/med
-seats=np.concatenate(k.seats); seats[:,3:6]=seat_light(k,B,seats); k.seats=[seats]
+B=bake(k,SPP,L,sky=sky); P,N,*_=k.merged(); B=smooth_bake(P,N,B,.8); m=(P[:,1]>1)&(P[:,1]<7)&(N[:,1]>.6)&(np.abs(P[:,0])>45)&(np.abs(P[:,0])<56); med=np.median(B[m].mean(1)); print('median',med); B*=.25/med
+seats=np.concatenate(k.seats); seats[:,3:6]=np.minimum(seat_light(k,B,seats),.30); k.seats=[seats]
 k.meta={'screens':scr,'banks':banks,'signs':signs,'water':{'y':-2.6,'z':-46.},'sky':{'file':'sky_harbor.webp','range':6.},'menu':{'r':[35,22],'y':9,'look':8,'sp':.04}}; save(k,f'{out}/harbor.dsw',B,4.)
