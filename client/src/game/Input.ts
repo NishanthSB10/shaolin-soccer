@@ -1,7 +1,7 @@
 /** Mouse, keyboard and gamepad. Look is applied the moment events arrive (same frame); buttons pass through an edge queue so that a tap shorter than a tick is never lost. */
 import { BTN, type CamMode, type PlayerInput } from '@ds/shared';
 import type { Settings } from '../contracts';
-import { ACTIONS, boundTo, type Action } from './bindings';
+import { ACTIONS, boundTo, isSimple, type Action } from './bindings';
 import { clamp, wrap } from './spring';
 
 const ID = {} as Record<Action, number>; ACTIONS.forEach((a, i) => { ID[a.id] = i; });
@@ -10,6 +10,8 @@ export const PITCH_MAX = 1.45;
 const LOOK = 0.0022;                                              // radians per mouse count at sensitivity 1
 // standard gamepad mapping -> action
 const PAD: [number, Action][] = [[7, 'shoot'], [5, 'pass'], [4, 'switch'], [11, 'lob'], [0, 'jump'], [6, 'sprint'], [1, 'tackle'], [2, 'skill'], [3, 'power'], [10, 'focus'], [8, 'camera'], [12, 'chat1'], [15, 'chat2'], [13, 'chat3'], [14, 'chat4'], [9, 'pause']];
+
+const PAD_EASY: [number, Action][] = [[7, 'shoot'], [1, 'shoot2'], [0, 'pass'], [5, 'pass2'], [2, 'tackle'], [3, 'power'], [8, 'camera'], [12, 'chat1'], [15, 'chat2'], [13, 'chat3'], [14, 'chat4'], [9, 'pause']];
 
 export class Input {
   yaw = 0; pitch = 0;
@@ -66,7 +68,7 @@ export class Input {
   private onLockError: () => void = () => {};
   onWheel: (dir: number) => void = () => {};
   dispose() { this.ac.abort(); clearTimeout(this.lockTimer); }
-  rebind() { this.map.clear(); const k = this.settings().keys ?? {}; ACTIONS.forEach((a, i) => { const c = boundTo(k, a.id); if (c) { const l = this.map.get(c); if (l) l.push(i); else this.map.set(c, [i]); } }); }
+  rebind() { this.map.clear(); const s = this.settings(); ACTIONS.forEach((a, i) => { const c = boundTo(s, a.id); if (c) { const l = this.map.get(c); if (l) l.push(i); else this.map.set(c, [i]); } }); }
 
   // ---------------------------------------------------------------- pointer lock
   /** Needs a user gesture. Chrome refuses for about 1.3 s after Esc: retry quietly, a click works too. */
@@ -93,7 +95,7 @@ export class Input {
     // Chrome on Windows sometimes reports one absurd jump under pointer lock: drop isolated spikes
     if (mag > 500 && this.lastMag < mag * 0.08) { this.lastMag = mag * 0.5; return; }
     this.lastMag = mag; if (mag) this.device = 'mouse';
-    const s = this.settings(), k = LOOK * s.sens;
+    const s = this.settings(), k = LOOK * s.sens; if (isSimple(s) && s.autoCam !== false) return;                       // the view looks after itself: a bumped mouse changes nothing
     this.look(-dx * k, (s.invertY ? dy : -dy) * k); this.swipe(e.timeStamp, dx * k);
   }
   look(dyaw: number, dpitch: number) {
@@ -139,7 +141,7 @@ export class Input {
     if (!padSeen) return;
     let g: Gamepad | null = null; for (const p of navigator.getGamepads()) if (p && p.connected && p.mapping === 'standard') { g = p; break; }
     if (!g) { this.padMx = this.padMz = 0; return; }
-    for (const [b, a] of PAD) {
+    for (const [b, a] of isSimple(this.settings()) ? PAD_EASY : PAD) {
       const v = g.buttons[b]?.value ?? 0, was = this.padWas[b], on = v > (was ? 0.25 : 0.45) ? 1 : 0; if (on === was) continue;
       this.padWas[b] = on; if (!this.active) { if (a === 'pause' && on) this.onAction('pause', true); continue; }
       this.device = 'pad'; if (on) this.down(ID[a]); else this.up(ID[a]);

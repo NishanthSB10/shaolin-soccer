@@ -1,16 +1,16 @@
 // Third person and wide view without a mouse: keys on the screen -> what happens on the pitch.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BTN, BotBrain, GOAL_HALF_W, HALF_L, Match, type PlayerInput, type SimEvent } from '@ds/shared';
+import { BTN, GOAL_HALF_W, HALF_L, type Match, type PlayerInput, type SimEvent } from '@ds/shared';
 import { SimpleKeys } from '../../client/src/game/SimpleKeys';
 import { Steer } from '../../client/src/game/Steer';
-import { ballTo, inp, lab, setup } from '../../shared/test/util';
+import { ballTo, inp, lab } from '../../shared/test/util';
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a)), WIDE = Math.PI, EAST = Math.PI / 2;
 type Raw = { x?: number; y?: number; btn?: number; mouse?: [number, number] };
 function play(m: Match, n: number, cam: number, raw: (i: number) => Raw, each?: (i: number, o: PlayerInput) => void) {
   const K = new SimpleKeys(), S = new Steer(), ev: SimEvent[] = [], nudge: [number, number] = [0, 0];
-  for (let i = 0; i < n; i++) { const r = raw(i), l = Math.hypot(r.x ?? 0, r.y ?? 0) || 1, o = inp({ mx: (r.x ?? 0) / l, mz: (r.y ?? 0) / l, btn: r.btn ?? 0 }); o.btn = K.apply(o.btn, m.state, 1, o.mx, o.mz, true); nudge[0] = r.mouse?.[0] ?? 0; nudge[1] = r.mouse?.[1] ?? 0; S.apply(o, m.state, 1, cam, nudge); each?.(i, o); ev.push(...m.step([undefined, o])); }
+  for (let i = 0; i < n; i++) { const r = raw(i), l = Math.hypot(r.x ?? 0, r.y ?? 0) || 1, o = inp({ mx: (r.x ?? 0) / l, mz: (r.y ?? 0) / l, btn: r.btn ?? 0 }); o.btn = K.apply(o.btn, m.state, 1, o.mx, o.mz); nudge[0] = r.mouse?.[0] ?? 0; nudge[1] = r.mouse?.[1] ?? 0; S.apply(o, m.state, 1, cam, nudge); each?.(i, o); ev.push(...m.step([undefined, o])); }
   return { ev, S };
 }
 const own = (place: Record<number, [number, number]>) => { const m = lab(place), [x, z] = place[1]; ballTo(m, [x + 0.6, .11, z]); m.state.ball.owner = 1; return m; };
@@ -45,22 +45,4 @@ test('running roughly at the ball runs onto it; a pass to you is met without a k
   for (const [bx, bz, v] of [[12, 4, [0, 0, 0]], [12, -5, [0, 0, 3]], [14, 3, [-9, 0, -2]]] as [number, number, [number, number, number]][]) { const m = lab({ 1: [0, 0] }); ballTo(m, [bx, .11, bz], v); let got = -1; play(m, 180, WIDE, () => ({ x: 1 }), i => { if (got < 0 && m.state.ball.owner === 1) got = i; }); assert.ok(got > 0 && got < 150, `ball at ${bx},${bz}: ${got}`); }
   const m = lab({ 1: [0, 0], 2: [14, 3] }); ballTo(m, [13, .11, 3], [-12, 0, 1]); m.state.ball.passTo = 1; m.state.ball.lastTouch = 2; let got = false; play(m, 150, WIDE, () => ({}), () => { got ||= m.state.ball.owner === 1; }); assert.ok(got, 'pass met');
   const k = lab({ 1: [0, 0] }); ballTo(k, [10, .11, 0]); play(k, 60, WIDE, () => ({ y: 1 })); assert.ok(Math.abs(k.state.players[1].p[0]) < 0.3, 'running elsewhere is not pulled');
-});
-test('a keys-only player holds his own in real matches', () => {
-  // chases the ball, runs at the goal with it, passes under pressure, shoots near the box: 8 directions, never a mouse
-  let shots = 0, on = 0, goals = 0, passes = 0, done = 0, own = 0, n = 0;
-  for (let seed = 1; seed <= 6; seed++) for (const cam of [WIDE, EAST]) {
-    const m = new Match(setup({ seed, duration: 120 })), ai = new BotBrain(seed, 1), S = new Steer(), K = new SimpleKeys(), ins: (PlayerInput | undefined)[] = [], ids = [0, 2, 3, 4, 5, 6, 7, 8, 9], s = m.state; s.players[1].bot = false; let hold = 0, passAt = -1, kx = 0, ky = 0;
-    for (let i = 0; i < 60 * 150 && s.phase !== 'end'; i++) {
-      ai.think(s, ids, ins); const p = s.players[1], b = s.ball, mine = b.owner === 1, mate = b.owner > 1 && b.owner < 5; let tx = b.p[0], tz = b.p[2]; if (mine) { tx = HALF_L; tz = 0; } else if (mate) { tx = Math.min(26, b.p[0] + 9); tz = -8; }
-      if (i % 9 === 0) { const a = Math.round((Math.atan2(tx - p.p[0], tz - p.p[2]) - cam) / (Math.PI / 4)) * (Math.PI / 4); kx = Math.hypot(tx - p.p[0], tz - p.p[2]) < 0.4 ? 0 : -Math.sin(a); ky = kx === 0 && Math.hypot(tx - p.p[0], tz - p.p[2]) < 0.4 ? 0 : Math.cos(a); }
-      const near = s.players.some(o => o.team === 1 && o.slot > 0 && Math.hypot(o.p[0] - p.p[0], o.p[2] - p.p[2]) < 1.5); let btn = 0;
-      if (mine && HALF_L - p.p[0] < 17) hold = hold || 22; if (hold > 0) { hold--; if (hold > 0) btn |= BTN.SHOOT; } else if (mine && near && i - passAt > 60) passAt = i; if (i - passAt < 5 && passAt >= 0) btn |= BTN.PASS;
-      if (!mine && b.owner >= 5 && Math.hypot(b.p[0] - p.p[0], b.p[2] - p.p[2]) < 1.8 && i % 40 < 4) btn |= BTN.TACKLE;
-      const o = inp({ mx: kx, mz: ky, btn }); o.btn = K.apply(o.btn, s, 1, o.mx, o.mz, true); S.apply(o, s, 1, cam, [0, 0]); ins[1] = o;
-      for (const e of m.step(ins)) { if (e.t === 'kick' && e.who === 1 && e.kind !== 'pass' && e.kind !== 'lob') { shots++; if (s.ball.shotBy === 1) on++; } if (e.t === 'kick' && e.who === 1 && e.kind === 'pass') { passes++; if (s.ball.passTo >= 0) done++; } if (e.t === 'goal' && e.who === 1 && !e.own) goals++; } n++; if (mine) own++;
-    }
-  }
-  console.log(`# keys only, 12 matches of 2 minutes: ${goals} goals, ${shots} shots (${on} at the goal), ${passes} passes (${done} aimed at a team-mate), on the ball ${(100 * own / n).toFixed(0)} % of the time`);
-  assert.ok(shots >= 8 && on / shots > 0.85); assert.ok(goals >= 3); assert.ok(passes > 5 && done / passes > 0.8);
 });

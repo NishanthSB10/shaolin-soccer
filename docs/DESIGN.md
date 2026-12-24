@@ -38,10 +38,11 @@ Metres, Y up. Pitch X −34..34, Z −22..22. Home attacks +X. yaw: forward = (s
 - First-person feel: you see your body, legs and kicks; the ball has a subtle ground marker / off-screen arrow; FOV widens with speed; a light auto-aim on passes only.
 - Three views: **third person** (default, behind your player, turns by itself to keep the ball or the goal in view), **first person**, **wide**. V cycles.
 - Third person and wide need no mouse (`client/src/game/Steer.ts`): you face the way you run, shots go at the goal and the direction key picks the corner, passes go to the team-mate in that direction,
-  running roughly at the ball runs onto it. The mouse only turns the third-person camera, or moves the aim while charging. J pass, K shoot, L tackle are second keys for playing without a mouse.
+  running roughly at the ball runs onto it. The mouse only turns the third-person camera, or moves the aim while charging. Classic has J pass, K shoot, L tackle as second keys.
 - Bots give a person room on Easy and Normal (`mercy` in `sim/bots.ts`); Hard does not.
-- Controls come as **Simple** (default, `client/src/game/SimpleKeys.ts`: RMB tap = pass, hold = lob; E = tackle, or dodge with the ball; sprint by itself without the ball, Shift + E = slide) and **Classic**
-  (the keys below). Simple only translates buttons on the client, so both can meet in one match.
+- Controls come as **Simple** (default, `client/src/game/SimpleKeys.ts`) and **Classic** (the keys below). Simple only translates buttons on the client, so both can meet in one match.
+  Simple: arrows run; D or left click = shoot / tackle; S or right click = pass, hold to lob / switch player; A = dodge / slide; W = power when there is chi, else jump. Sprint, view, aim and jumping for headers
+  happen by themselves, in all three views; the mouse does not move the view. A strip on the screen says what each key does now (`meaning()`; `showKeys`). Key overrides: `settings.easyKeys`, Classic: `settings.keys`.
 - Default keys: WASD, mouse look, LMB shoot (hold), RMB pass / call for it, MMB or Z lob, Q switch player (tap best, hold to choose), Space jump, Shift sprint, E tackle/slide, C skill dodge, F power, V camera, Tab scoreboard,
   1–4 quick chat, Esc pause. In wide camera: movement is screen-relative, aim = mouse cursor ground point or movement direction.
 

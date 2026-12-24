@@ -46,7 +46,7 @@ export function createHud(root: HTMLElement, appArg?: IApp): IHud {
   const project = (x: number, y: number, z: number, cam: HudInfo['camera']) => { v.set(x, y, z).applyMatrix4(cam.matrixWorldInverse); P.z = -v.z; v.applyMatrix4(cam.projectionMatrix); const f = P.z < 0 ? -1 : 1; P.x = (v.x * .5 + .5) * W; P.y = (-v.y * .5 + .5) * H; P.on = P.z > .1 && P.x > 0 && P.x < W && P.y > 0 && P.y < H; if (f < 0) { P.x = v.x; P.y = v.y; } };
   // cached state
   const c = { a: -1, b: -1, clk: '', chi: -1, stam: -1, ready: false, me: -2, low: false, charging: false, ch: -1, curl: 9, col: '', spec: false, cine: false, tickRadar: 0, sw: -1, swHold: false, train: '', ping: '', board: false, boardAt: 0, prompt: '', cam: '', gold: false, own: false };
-  const key = (a: Action) => keyLabel(boundTo(ctxApp()?.settings.keys ?? {}, a));
+  const key = (a: Action) => keyLabel(boundTo(ctxApp()?.settings, a));
   const nameOf = (id: number) => info0?.names[id] || CHARS[frame0?.state.players[id]?.char ?? 0].name, teamOf = (id: number) => (id >= TEAM_SIZE ? 1 : 0);
   const cls = (e: Element, k: string, on: boolean) => e.classList.toggle(k, on);
   let games = store.get('games', 0), seen = store.get<Record<string, number>>('seen', {}), promptT = 0, promptA = '', bannerT = 0, phaseT = 0, fpsT = 0;
@@ -86,12 +86,18 @@ export function createHud(root: HTMLElement, appArg?: IApp): IHud {
   }
   // ---------- first-match key hints: one at a time, each shown a few times ever
   function hint(f: Frame, hi: HudInfo) {
-    if (games > 2 || hi.prompt || f.me < 0 || f.state.phase !== 'play') { setPrompt(''); return; } const s = f.state, me = s.players[f.me], o = s.ball.owner; let a = '';
+    if (isSimple(ctxApp()?.settings) || games > 2 || hi.prompt || f.me < 0 || f.state.phase !== 'play') { setPrompt(''); return; } const s = f.state, me = s.players[f.me], o = s.ball.owner; let a = '';
     if (me.chi >= CHI_MAX) a = 'power'; else if (o === f.me) a = me.charge > 0 ? 'curl' : (seen.dodge ?? 0) < 4 && s.players.some(p => p.team !== me.team && Math.hypot(p.p[0] - me.p[0], p.p[2] - me.p[2]) < 2.6) ? 'dodge' : (seen.shoot ?? 0) < 4 ? 'shoot' : 'pass'; else if (o >= 0 && teamOf(o) !== me.team && Math.hypot(s.players[o].p[0] - me.p[0], s.players[o].p[2] - me.p[2]) < 4.5) a = 'tackle'; else if ((hi.switchTo ?? -1) >= 0 && (seen.switch ?? 0) < 5) a = 'switch'; else if (o >= 0 && teamOf(o) === me.team && (seen.call ?? 0) < 4) a = 'call';
     if ((seen[a] ?? 0) >= 6) a = ''; if (a !== promptA) { if (performance.now() - promptT < 900 && promptA) return; promptT = performance.now(); if (a) { seen[a] = (seen[a] ?? 0) + 1; store.set('seen', seen); } setPrompt(a); }
   }
   const HINTS: Record<string, [Action | '', string]> = { shoot: ['shoot', 'Hold to charge a shot'], pass: ['pass', 'Pass'], curl: ['', 'Swipe as you let go to curl it'], tackle: ['tackle', 'Tackle'], dodge: ['skill', 'Dodge'], call: ['pass', 'Call for the ball'], switch: ['switch', 'Switch player. Hold to choose'], power: ['power', 'Hold for your power'] };
-  function setPrompt(a: string) { if (a === promptA && a === c.prompt) return; promptA = c.prompt = a; cls(prompt, 'on', !!a); if (a) { const easy = isSimple(ctxApp()?.settings), k = a === 'dodge' ? easy ? 'tackle' : 'skill' : HINTS[a][0], t = a === 'pass' && easy ? 'Pass. Hold to lob' : HINTS[a][1]; prompt.replaceChildren(k ? h('span', { class: 'key' }, key(k)) : '', t); } }
+  function setPrompt(a: string) { if (a === promptA && a === c.prompt) return; promptA = c.prompt = a; cls(prompt, 'on', !!a); if (a) { const [k, t] = HINTS[a]; prompt.replaceChildren(k ? h('span', { class: 'key' }, key(k)) : '', t); } }
+  // ---------- Simple controls: what the four keys do right now
+  const MOVES = ['pass', 'shoot', 'tackle', 'power'] as const, moveE = MOVES.map(() => { const k = h('span', { class: 'key' }), t = h('b'); return { k, t, el: mk('mv', k, t), s: '' }; }), moves = mk('moves', [2, 0, 1, 3].map(i => moveE[i].el)); el.append(moves); let movesOn = false, movesT = 0;
+  function drawMoves(m: HudInfo['moves'], now: number) {
+    if (!!m !== movesOn) { movesOn = !!m; cls(moves, 'on', movesOn); movesT = 0; if (m) MOVES.forEach((a, i) => { moveE[i].k.textContent = key(a); }); }
+    if (!m || now < movesT) return; movesT = now + 160; for (let i = 0; i < 4; i++) { const e = moveE[i], t = m[MOVES[i]]; if (t === e.s) continue; e.s = t; if (t) e.t.textContent = t; cls(e.el, 'off', !t); cls(e.el, 'hot', t === 'Power'); }
+  }
 
   return {
     drawsPrompts: true,
@@ -120,12 +126,13 @@ export function createHud(root: HTMLElement, appArg?: IApp): IHud {
         const d = Math.hypot(p.p[0] - cx, p.p[1] - cy, p.p[2] - cz); t.s.op(talk ? 1 : wide ? (self ? 1 : .75) : Math.max(.35, Math.min(.95, 1.15 - d / 48))); t.s.at(P.x, P.y, wide ? 1 : Math.max(.78, Math.min(1.08, 1.12 - d / 90))); t.n.text(self ? 'You' : nameOf(i)); const b = self ? 'me' : p.team ? 'b' : 'a'; if (t.big !== b) { t.big = b; (t.s.el as HTMLElement).style.setProperty('--tc', self ? 'var(--saffron)' : TEAM_UI[p.team].ink); }
       }
       const pt = hi.passTarget; if (pt >= 0 && me && !cine) { const p = s.players[pt]; project(p.p[0], p.p[1] + 2.12, p.p[2], cam); passM.op(P.on ? 1 : 0); if (P.on) passM.at(P.x, P.y - 1.9 * rem); } else passM.op(0);
-      const sw = cine || !me ? -1 : hi.switchTo ?? -1; if (sw !== c.sw || !!hi.switchHold !== c.swHold) { c.sw = sw; c.swHold = !!hi.switchHold; cls(swM.el, 'pick', c.swHold); if (sw >= 0) swM.el.firstElementChild!.textContent = key('switch'); }
+      const sw = cine || !me ? -1 : hi.switchTo ?? -1; if (sw !== c.sw || !!hi.switchHold !== c.swHold) { c.sw = sw; c.swHold = !!hi.switchHold; cls(swM.el, 'pick', c.swHold); if (sw >= 0) swM.el.firstElementChild!.textContent = key(isSimple(ctxApp()?.settings) ? 'pass' : 'switch'); }
       if (sw >= 0) { const p = s.players[sw]; project(p.p[0], p.p[1] + 2.12, p.p[2], cam); const off = !P.on || P.x < 4 * rem || P.x > W - 4 * rem; swM.op(off && !c.swHold ? 0 : 1); if (!off) swM.at(P.x, P.y - 2.3 * rem); else if (c.swHold) swM.at(W / 2, H * .3); } else swM.op(0);
       const own = me != null && s.ball.owner === f.me; if (cine || !me || wide || own) ballA.op(0); else {
         project(s.ball.p[0], s.ball.p[1], s.ball.p[2], cam); if (P.on && P.x > W * .04 && P.x < W * .96 && P.y < H * .94 && P.y > H * .05) ballA.op(0); else { v.set(s.ball.p[0], s.ball.p[1], s.ball.p[2]).applyMatrix4(cam.matrixWorldInverse); const a = Math.atan2(v.x, v.z < 0 ? v.y : -Math.abs(v.z) * .7 + v.y), R = 11 * rem; ballA.op(1); ballA.at(W / 2 + Math.sin(a) * R, H / 2 - Math.cos(a) * R, 1, a); }
       }
       if ((s.tick % 3 === 0 || f.dt > .03) && !cine) radar(f);
+      drawMoves(hi.moves, now);
       // slow stuff
       if (hi.scoreboard !== c.board) { c.board = !!hi.scoreboard; board.hidden = !c.board; c.boardAt = 0; } if (c.board && now > c.boardAt) { c.boardAt = now + 500; drawBoard(f); }
       const pr = hi.prompt; const tk = pr ? pr.title + pr.step + pr.done : ''; if (tk !== c.train) { c.train = tk; train.hidden = !pr; if (pr) { train.replaceChildren(h('div', { class: 'dots' }, Array.from({ length: pr.steps }, (_, i) => h('i', { class: i < pr.step || pr.done ? 'on' : '' }))), h('h3', null, pr.title), h('p', null, pr.text)); cls(train, 'done', pr.done); } }

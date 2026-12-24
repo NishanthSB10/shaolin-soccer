@@ -16,8 +16,8 @@ export class Steer {
 
   reset(yaw: number) { this.yaw = yaw; this.pitch = 0; this.aiming = false; this.shotT = this.passT = this.mu = this.mv = this.still = 0; }
 
-  /** `out` arrives with the stick relative to the screen (mx right, mz up) and leaves relative to the facing. `mouse` = movement since the last tick (right, up), radians-ish; used up while aiming. */
-  apply(out: PlayerInput, s: MatchState, me: number, camYaw: number, mouse: [number, number]) {
+  /** `eyes`: first person, where you face where you look instead of where you run. `out` arrives with the stick relative to the screen (mx right, mz up) and leaves relative to the facing. `mouse` = movement since the last tick (right, up), radians-ish; used up while aiming. */
+  apply(out: PlayerInput, s: MatchState, me: number, camYaw: number, mouse: [number, number], eyes = false) {
     if (me < 0) return; const p = s.players[me], b = s.ball; if (me !== this.me) { this.me = me; this.reset(p.yaw); }
     const cs = Math.sin(camYaw), cc = Math.cos(camYaw), l = Math.hypot(out.mx, out.mz);
     let wx = cs * out.mz - cc * out.mx, wz = cc * out.mz + cs * out.mx; const moving = l > 0.15; if (moving) { this.wx = wx / l; this.wz = wz / l; this.still = 0; } else this.still += DT;
@@ -45,11 +45,12 @@ export class Steer {
       this.spot[0] = dir * HALF_L; this.spot[1] = gy; this.spot[2] = gz;
       const dx = this.spot[0] - p.p[0], dz = gz - p.p[2], ey = p.p[1] + EYE_H * CHARS[p.char].height / PLAYER_H; this.yaw = Math.atan2(dx, dz); this.pitch = Math.atan2(gy - ey, Math.max(1, Math.hypot(dx, dz)));
     } else {
-      this.pitch = 0;
+      this.pitch = eyes ? out.pitch : 0;
       // ---- pass: always at somebody
       if (coming && out.btn & (BTN.PASS | BTN.LOB)) { this.passT = KEEP; this.lob = (out.btn & BTN.LOB) !== 0; } else this.passT = STRIKE.has(p.act) || !coming ? 0 : this.passT - DT;
       const t = this.passT > 0 ? this.target(s, me, this.lob) : -1;
       if (t >= 0) { const m = s.players[t]; this.yaw = Math.atan2(m.p[0] - p.p[0], m.p[2] - p.p[2]); }
+      else if (eyes) this.yaw = camYaw;
       else {
         // ---- facing: the way you run; on the spot, the ball. A keeper in his box never turns his back on it.
         const guard = p.slot === 0 && !mine && p.p[0] * -dir > HALF_L - BOX_L && bd > 1, toBall = !mine && bd > 0.8 && (guard || cast || (out.btn & BTN.POWER) !== 0 || (!moving && this.still > 0.12));

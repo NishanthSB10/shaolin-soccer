@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { FLOW, GOAL_DEPTH, GOAL_H, GOAL_HALF_W, HALF_L, HALF_W, type CamMode, type Frame, type MatchState, type SimEvent } from '@ds/shared';
 import type { IEngine, IPlayerView, Settings } from '../contracts';
 import type { Input } from './Input';
+import { isSimple } from './bindings';
 import { Pose, vfov } from './pose';
 import { Bounce, Spring, Spring3, clamp, mix, smooth, wrap } from './spring';
 
@@ -82,7 +83,7 @@ export class CameraRig {
 
   /** Holding the focus key turns the look towards the ball (or the goal while you have it) without taking the mouse away. */
   private ballFocus(f: Frame, dt: number) {
-    const inp = this.input, on = inp.focus && this.mode === 'first' && this.kind !== 'goal' && this.kind !== 'end';
+    const inp = this.input, S = this.settings(), auto = isSimple(S) && S.autoCam !== false, on = (inp.focus || auto) && this.mode === 'first' && this.kind !== 'goal' && this.kind !== 'end';
     this.lookIdle = Math.abs(inp.lookDx) + Math.abs(inp.lookDy) > 1e-5 ? 0 : Math.min(9, this.lookIdle + dt);
     if (!on) { this.focusOn = false; this.focusK.set(0); return; }
     const s = f.state, me = s.players[f.me], own = s.ball.owner === f.me, b = s.ball.p, e = this.eye;
@@ -90,9 +91,9 @@ export class CameraRig {
     if (!this.focusOn) { this.focusOn = true; this.fy.v = this.fp2.v = 0; }
     // ease in, give way to the mouse, and calm down when the ball is right at the feet (its bearing is meaningless there)
     const k = this.focusK.to(this.lookIdle > 0.12 ? 1 : 0.12, dt) * smooth(0.35, 1.6, h);
-    const ty0 = Math.atan2(dx, dz), tp0 = clamp(Math.atan2(dy, h), -0.95, 0.9);
+    const slow = auto && !inp.focus, ty0 = slow ? this.heading(s, f.me, dt) : Math.atan2(dx, dz), tp0 = slow ? clamp(Math.atan2(dy, Math.max(h, own ? 5 : 1.6)), -0.6, 0.7) : clamp(Math.atan2(dy, h), -0.95, 0.9);      // Simple controls: your eyes follow the ball or the goal, calmly
     const ey = wrap(inp.yaw - ty0), ep = inp.pitch - tp0; this.fy.x = ey; this.fp2.x = ep;
-    this.fy.to(0, dt, 11 * k + 0.01); this.fp2.to(0, dt, 8 * k + 0.01); const lim = 9 * dt, dyaw = clamp(this.fy.x - ey, -lim, lim), dp = clamp(this.fp2.x - ep, -lim, lim);
+    this.fy.to(0, dt, (slow ? 6 : 11 * k) + 0.01); this.fp2.to(0, dt, (slow ? 3.5 : 8 * k) + 0.01); const lim = (slow ? 5 : 9) * dt, dyaw = clamp(this.fy.x - ey, -lim, lim), dp = clamp(this.fp2.x - ep, -lim, lim);
     const lx = inp.lookDx, ly = inp.lookDy; inp.look(dyaw, dp); inp.lookDx = lx; inp.lookDy = ly;
   }
 
@@ -140,7 +141,7 @@ export class CameraRig {
     if (this.leaving >= 0) { this.leavingHidden = cam.position.distanceTo(views[this.leaving].eye(this.tmp)) < 0.75; if (this.gT >= 1 && !this.leavingHidden) this.leaving = -1; }
 
     if (this.mode !== 'first' && !inp.aiming) this.aim[0] = this.aim[1] = 0;                // the mark only shows while a shot is aimed
-    else if (this.mode !== 'first') { const q = inp.spot, v = this.tmp.set(q[0], q[1], q[2]).project(cam); this.aim[0] = clamp(v.z < 1 ? v.x : 0, -0.9, 0.9); this.aim[1] = clamp(v.y, -0.85, 0.8); }
+    else if (inp.aiming) { const q = inp.spot, v = this.tmp.set(q[0], q[1], q[2]).project(cam); this.aim[0] = clamp(v.z < 1 ? v.x : 0, -0.9, 0.9); this.aim[1] = clamp(v.y, -0.85, 0.8); }
     else if (me) {                                                // where the un-dipped aim direction lands on screen
       const cp = Math.cos(inp.pitch); this.tmp.set(cam.position.x + Math.sin(inp.yaw) * cp * 40, cam.position.y + Math.sin(inp.pitch) * 40, cam.position.z + Math.cos(inp.yaw) * cp * 40).project(cam);
       this.aim[0] = clamp(this.tmp.x, -0.95, 0.95); this.aim[1] = clamp(this.tmp.y, -0.95, 0.95); if (Math.abs(this.aim[0]) < 1e-4) this.aim[0] = 0; if (Math.abs(this.aim[1]) < 1e-4) this.aim[1] = 0;
@@ -200,7 +201,7 @@ export class CameraRig {
   private heading(s: MatchState, id: number, dt: number): number {
     const p = s.players[id], b = s.ball, dir = p.team ? -1 : 1; this.owned = b.owner === id ? 0.5 : b.owner >= 0 && s.players[b.owner].team !== p.team ? 0 : this.owned - dt;
     let gx = dir * (HALF_L + 9) - p.p[0], gz = p.p[2] * 0.3 - p.p[2], l = Math.hypot(gx, gz) || 1; gx /= l; gz /= l;
-    const bx = b.p[0] + b.v[0] * 0.15 - p.p[0], bz = b.p[2] + b.v[2] * 0.15 - p.p[2], d = Math.hypot(bx, bz), w = this.owned > 0 ? 0 : smooth(1.5, 6, d); l = d || 1;
+    const bx = b.p[0] + b.v[0] * 0.15 - p.p[0], bz = b.p[2] + b.v[2] * 0.15 - p.p[2], d = Math.hypot(bx, bz), w = this.owned > 0 ? 0 : this.mode === 'first' ? smooth(0.5, 1.6, d) : smooth(1.5, 6, d); l = d || 1;
     const x = gx * (1 - w) + bx / l * w, z = gz * (1 - w) + bz / l * w; if (Math.hypot(x, z) > 0.2) this.want3 = Math.atan2(x, z); return this.want3;
   }
   /** Put the third-person camera straight behind this player (new body, start of a match). */

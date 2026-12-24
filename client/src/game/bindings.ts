@@ -1,4 +1,4 @@
-/** Remappable controls. settings.keys holds only overrides: { [action]: code }. A code is KeyboardEvent.code, 'Mouse0'..'Mouse4', 'WheelUp' or 'WheelDown'; '' = unbound. */
+/** Remappable controls. settings.keys (Classic) and settings.easyKeys (Simple) hold only overrides: { [action]: code }. A code is KeyboardEvent.code, 'Mouse0'..'Mouse4', 'WheelUp' or 'WheelDown'; '' = unbound. */
 export type Action =
   | 'forward' | 'back' | 'left' | 'right' | 'sprint' | 'jump' | 'shoot' | 'pass' | 'lob' | 'lob2' | 'tackle' | 'skill' | 'power' | 'switch' | 'shoot2' | 'pass2' | 'tackle2'
   | 'focus' | 'focus2' | 'camera' | 'scoreboard' | 'chat1' | 'chat2' | 'chat3' | 'chat4' | 'reset' | 'pause' | 'perf';
@@ -20,17 +20,23 @@ export const DEFAULT_KEYS: Readonly<Record<Action, string>> = {
   reset: 'KeyR', pause: 'Escape', perf: 'F3',
 };
 
-/** What a key does in the Simple controls; null = not needed there. */
-const SIMPLE: Partial<Record<Action, string | null>> = { sprint: 'Sprint (with tackle: slide)', pass: 'Pass (hold to lob) / call for it', lob: null, lob2: null, tackle: 'Tackle / dodge with the ball', skill: null };
+/** Simple: arrows and four keys (game/SimpleKeys.ts). Actions that are not listed do not exist there. */
+export const EASY_KEYS: Readonly<Partial<Record<Action, string>>> = {
+  forward: 'ArrowUp', back: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', shoot: 'KeyD', shoot2: 'Mouse0', pass: 'KeyS', pass2: 'Mouse2', tackle: 'KeyA', power: 'KeyW',
+  camera: 'KeyV', scoreboard: 'Tab', chat1: 'Digit1', chat2: 'Digit2', chat3: 'Digit3', chat4: 'Digit4', reset: 'KeyR', pause: 'Escape', perf: 'F3',
+};
+const EASY_LABEL: Partial<Record<Action, string>> = { shoot: 'Shoot / tackle', shoot2: 'Shoot / tackle', pass: 'Pass, hold to lob / switch player', pass2: 'Pass / switch player', tackle: 'Dodge / slide', power: 'Power / jump' };
+interface Keyed { controls?: string; keys?: Record<string, string>; easyKeys?: Record<string, string> }
 export const isSimple = (s: { controls?: string } | undefined): boolean => s?.controls !== 'classic';
-export const actionsFor = (simple: boolean) => simple ? ACTIONS.filter(a => SIMPLE[a.id] !== null).map(a => ({ ...a, label: SIMPLE[a.id] ?? a.label })) : ACTIONS;
-
-export const boundTo = (keys: Record<string, string>, a: Action): string => keys[a] ?? DEFAULT_KEYS[a];
+export const actionsFor = (simple: boolean) => simple ? ACTIONS.filter(a => a.id in EASY_KEYS).map(a => ({ ...a, label: EASY_LABEL[a.id] ?? a.label, group: a.group === 'Kung fu' ? 'Ball' as const : a.group })) : ACTIONS;
+export const defaultKey = (s: Keyed | undefined, a: Action): string => isSimple(s) ? EASY_KEYS[a] ?? '' : DEFAULT_KEYS[a];
+/** the key bound to an action in the controls that are in use; '' = none */
+export const boundTo = (s: Keyed | undefined, a: Action): string => (isSimple(s) ? a in EASY_KEYS ? s?.easyKeys?.[a] : '' : s?.keys?.[a]) ?? defaultKey(s, a);
 
 /** 'KeyW' -> 'W', 'Mouse0' -> 'LMB' ... for prompts and the settings screen. */
 export function keyLabel(code: string): string {
   if (!code) return 'none';
-  const named: Record<string, string> = { Mouse0: 'LMB', Mouse1: 'MMB', Mouse2: 'RMB', Mouse3: 'Mouse 4', Mouse4: 'Mouse 5', WheelUp: 'Wheel up', WheelDown: 'Wheel down', ShiftLeft: 'Shift', ShiftRight: 'Right Shift',
-    ControlLeft: 'Ctrl', ControlRight: 'Right Ctrl', AltLeft: 'Alt', AltRight: 'Right Alt', Escape: 'Esc', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', Backquote: '`' };
+  const named: Record<string, string> = { Mouse0: 'Left click', Mouse1: 'Middle click', Mouse2: 'Right click', Mouse3: 'Mouse 4', Mouse4: 'Mouse 5', WheelUp: 'Wheel up', WheelDown: 'Wheel down', ShiftLeft: 'Shift', ShiftRight: 'Right Shift',
+    ControlLeft: 'Ctrl', ControlRight: 'Right Ctrl', AltLeft: 'Alt', AltRight: 'Right Alt', Escape: 'Esc', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Backquote: '`' };
   return named[code] ?? code.replace(/^(Key|Digit)/, '').replace(/^Numpad/, 'Num ');
 }

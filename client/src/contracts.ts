@@ -73,7 +73,7 @@ export interface IHud { show(on: boolean): void; update(f: Frame, h: HudInfo): v
 export interface HudInfo { camMode: CamMode; chargeCurl: number; passTarget: number; names: string[]; ping: number; online: boolean; camera: THREE.PerspectiveCamera; spectating: boolean;
   /** Where the crosshair belongs, NDC (-1..1, y up). First person: usually 0,0 but moves up while the dribble view looks down. Wide: the mouse cursor. */
   aim?: [number, number];
-  switchTo?: number; switchHold?: boolean;              // team-mate marked for the switch key (-1 none); the key is held (you are choosing)
+  switchTo?: number; moves?: { pass: string; shoot: string; tackle: string; power: string } | null /* Simple controls: what the four keys do now */; switchHold?: boolean;              // team-mate marked for the switch key (-1 none); the key is held (you are choosing)
   scoreboard?: boolean;                                 // scoreboard key is held
   cinematic?: boolean;                                  // a cinematic camera is running: hide crosshair / meters
   prompt?: HudPrompt | null }                           // training mode instruction (GAME also draws a fallback panel unless hud.drawsPrompts)
@@ -135,7 +135,7 @@ export interface Settings {
   headBob: number; shake: number; showFps: boolean; vol: { master: number; sfx: number; crowd: number; music: number };
   keys: Record<string, string>;                         // action -> KeyboardEvent.code or 'Mouse0'..; see game/bindings.ts (ACTIONS, DEFAULT_KEYS, keyLabel)
   switchFirst?: 'off' | 'assist' | 'full'; switchWide?: 'off' | 'assist' | 'full';   // automatic change of player per camera (default assist / full)
-  controls?: 'simple' | 'classic'; autoSprint?: boolean;  // Simple: one key passes / lobs, one tackles / dodges (game/SimpleKeys.ts); autoSprint only counts there (defaults simple, true)
+  controls?: 'simple' | 'classic'; easyKeys?: Record<string, string>; showKeys?: boolean;  // Simple (default): arrows and four keys, the rest by itself (game/SimpleKeys.ts); easyKeys = its key overrides; showKeys = the strip that says what they do now
   autoCam?: boolean; camSet?: boolean;                  // third person: the camera keeps the ball or goal in view (default true); camSet = the player chose a view since there are three
   cinematics?: boolean;                                 // short third-person moments on power, goals, knockdowns (default true)
   dribbleView?: number;                                 // 0..1 how much the view dips towards the ball at your feet (default 0.6)

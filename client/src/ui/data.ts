@@ -13,8 +13,8 @@ export const TEAM_UI = [{ ink: '#2fcf9f', deep: '#0b6b52' }, { ink: '#ff5f70', d
 export const CHAT = ['Pass!', 'Shoot!', 'Nice one!', 'Get back!', 'On me!', 'Sorry!', 'Thanks!', 'Good game!'];
 export const powerName = (k: PowerKind) => CHARS.find(c => c.power === k)?.powerName ?? '';
 export const TIPS = [
-  'Let a shot go at full charge and swipe the mouse to curl it.', 'Tackle a fighter during the wind-up and the power is lost.', 'Two powers can meet in mid-air. Stand well back.',
-  'Call for the ball when a team-mate has it.', 'Jump at the barrier to run along the wall.', 'A missed slide leaves you on the grass.', 'Passes, steals and dodges fill your chi.', 'The ball bounces back in. Play off the wall.',
+  'Hold an arrow while you shoot to pick the corner.', 'Tackle a fighter during the wind-up and the power is lost.', 'Two powers can meet in mid-air. Stand well back.',
+  'Call for the ball when a team-mate has it.', 'Hold the pass key to lob the ball over everyone.', 'A missed slide leaves you on the grass.', 'Passes, steals and dodges fill your chi.', 'The ball bounces back in. Play off the wall.',
 ];
 
 /** What happened in the running match, collected from sim events by the HUD and shown on the end screen. */

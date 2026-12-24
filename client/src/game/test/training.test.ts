@@ -5,7 +5,7 @@ import { LocalMatch } from '../../net/LocalMatch';
 import { DEFAULTS } from '../settings';
 import { Training, trainingSetup } from '../Training';
 for (const char of [0, 1, 2, 3, 4, 5] as const) {
-  const t = new Training(DEFAULTS, char), m = new LocalMatch(trainingSetup(char, 'T', 'dragon'), t.me, { beforeTick: s => t.beforeTick(s) }); let yaw = Math.PI / 2, pitch = 0, last = '', since = 0, k = 0, stuck = ''; const log: string[] = []; t.onPlace = y => { yaw = y; };
+  const t = new Training({ ...DEFAULTS, controls: 'classic' }, char), m = new LocalMatch(trainingSetup(char, 'T', 'dragon'), t.me, { beforeTick: s => t.beforeTick(s) }); let yaw = Math.PI / 2, pitch = 0, last = '', since = 0, k = 0, stuck = ''; const log: string[] = []; t.onPlace = y => { yaw = y; };
   const D = (x: number, z: number) => { const p = m.cur.players[1]; return Math.atan2(x - p.p[0], z - p.p[2]); };
   for (let i = 0; i < 60 * 240 && t.prompt.steps; i++) {
     if (t.prompt.title !== last) { if (last) log.push(`${last} ${((i - since) / 60).toFixed(1)}s`); last = t.prompt.title; since = i; k = 0; } if (i - since > 60 * 65) { stuck = last; break; }
@@ -21,4 +21,21 @@ for (const char of [0, 1, 2, 3, 4, 5] as const) {
     }); for (const e of ev) t.onEvent(e);
   }
   console.log(`char ${char}: ${stuck ? 'STUCK at ' + stuck : 'course done'} | ${log.join(', ')}`);
+}
+
+// the Simple course: arrows and S, D, A, W through the real layers, one straightforward player
+import { SimpleKeys } from '../SimpleKeys';
+import { Steer } from '../Steer';
+for (const char of [0, 1, 2, 3, 4, 5] as const) {
+  const t = new Training(DEFAULTS, char), m = new LocalMatch(trainingSetup(char, 'T', 'dragon'), t.me, { beforeTick: s => t.beforeTick(s) }), K = new SimpleKeys(), S = new Steer(), cam = Math.PI / 2, log: string[] = []; let last = '', since = 0, k = 0, stuck = '';
+  for (let i = 0; i < 60 * 480 && t.prompt.steps; i++) {
+    if (t.prompt.title !== last) { if (last) log.push(`${last} ${((i - since) / 60).toFixed(1)}s`); if ((i - since) / 60 > 58 && last) stuck = last; last = t.prompt.title; since = i; k = 0; }
+    const ev = m.advance(1 / 60, (o: PlayerInput) => {
+      const s = m.cur, p = s.players[1], b = s.ball, own = b.owner === 1, n = t.prompt.step, c = k++ % 80; let x = b.p[0] - p.p[0], z = b.p[2] - p.p[2]; if (own) { x = (n === 1 ? (k % 300 < 150 ? 25 : -10) : n === 4 || n === 5 ? 17 : 25) - p.p[0]; z = (n === 4 || n === 5 ? -11 : n === 3 ? (k % 160 < 80 ? 9 : -9) : 0) - p.p[2]; }
+      const a = Math.round((Math.atan2(x, z) - cam) / (Math.PI / 4)) * Math.PI / 4, d = Math.hypot(x, z); o.mx = d > 0.5 ? -Math.sin(a) : 0; o.mz = d > 0.5 ? Math.cos(a) : 0; o.curl = 0;
+      o.btn = own && (n === 2 || n === 3) ? c > 10 && c < 38 ? BTN.SHOOT : 0 : own && n === 4 ? c > 10 && c < 15 ? BTN.PASS : 0 : own && n === 5 ? c > 10 && c < 30 ? BTN.PASS : 0 : n === 6 && d < 2 && c % 30 < 5 ? BTN.SHOOT : own && n === 7 ? c > 10 && c < 14 ? BTN.TACKLE : 0 : own && n === 8 ? c > 10 && c < 70 ? BTN.POWER : 0 : 0;
+      o.btn = K.apply(o.btn, s, 1, o.mx, o.mz); S.apply(o, s, 1, cam, [0, 0]);
+    }); for (const e of ev) t.onEvent(e);
+  }
+  console.log(`Simple, char ${char}: ${stuck ? 'STUCK at ' + stuck : 'course done'} | ${log.join(', ')}`); if (stuck) throw new Error('stuck at ' + stuck);
 }

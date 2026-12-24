@@ -7,7 +7,7 @@ import { CameraRig } from './CameraRig';
 import type { Input } from './Input';
 import type { Overlay } from './Overlay';
 import type { Perf } from './Perf';
-import { SimpleKeys } from './SimpleKeys'; import { Steer } from './Steer'; import { isSimple } from './bindings'; import { Switcher } from './Switcher';
+import { SimpleKeys, meaning } from './SimpleKeys'; import { Steer } from './Steer'; import { isSimple } from './bindings'; import { Switcher } from './Switcher';
 import type { Training } from './Training';
 
 export interface Host { engine: IEngine; input: Input; hud: IHud; audio: IAudio; players: IPlayers; overlay: Overlay; perf: Perf; settings: Settings; onEnd(s: MatchState): void }
@@ -60,13 +60,16 @@ export class MatchScene {
   begin() { this.live = true; this.start(); this.h.hud.show(true); this.h.input.setActive(true); this.h.audio.music('match'); }
 
   private sample(out: PlayerInput) {
-    const S = this.h.settings; this.h.input.sample(out); if (isSimple(S)) out.btn = this.simple.apply(out.btn, this.session.cur, this.session.me, out.mx, out.mz, S.autoSprint ?? true); const o = this.override, i = this.h.input; if (o) Object.assign(out, o);
-    if (i.view !== 'first') { this.steer.apply(out, this.session.cur, this.session.me, i.camYaw, i.nudge); i.yaw = this.steer.yaw; i.pitch = this.steer.pitch; i.aiming = this.steer.aiming; i.spot = this.steer.spot; } else { this.steer.reset(i.yaw); i.aiming = false; }
+    const S = this.h.settings, i = this.h.input, easy = isSimple(S), cur = this.session.cur, me = this.session.me; i.sample(out); if (easy) { out.btn = this.simple.apply(out.btn, cur, me, out.mx, out.mz); if (this.simple.wantSwitch) { this.simple.wantSwitch = false; this.switcher.key(true); this.switcher.key(false); } }
+    const o = this.override; if (o) Object.assign(out, o);
+    // Classic first person is all yours; everywhere else the keys are relative to the view and the aim finds the goal or a team-mate
+    const eyes = i.view === 'first'; if (eyes && !easy) { this.steer.reset(i.yaw); i.aiming = false; }
+    else { this.steer.apply(out, cur, me, eyes ? i.yaw : i.camYaw, i.nudge, eyes); if (!eyes) { i.yaw = this.steer.yaw; i.pitch = this.steer.pitch; } i.aiming = this.steer.aiming; i.spot = this.steer.spot; }
     i.nudge[0] = i.nudge[1] = 0;
     Object.assign(this.lastInput, out); if (this.training) this.training.curl = Math.abs(out.curl) > 0.02 ? out.curl : this.training.curl * 0.8;
   }
   private bad(where: string, e: unknown) { if (this.errs.has(where)) return; this.errs.add(where); console.error(`[${where}]`, e); }
-  private passTo(s: MatchState, me: number, lob: boolean) { return this.rig.mode === 'first' ? passTarget(s, me, this.h.input.yaw, lob) : this.steer.target(s, me, lob); }
+  private passTo(s: MatchState, me: number, lob: boolean) { return this.rig.mode === 'first' && !isSimple(this.h.settings) ? passTarget(s, me, this.h.input.yaw, lob) : this.steer.target(s, me, lob); }
   /** Queue an artificial event (tests, training). */
   emit(e: SimEvent) { this.queue.push(e); }
 
@@ -120,7 +123,7 @@ export class MatchScene {
     try { audio.update(f, E.camera); } catch (x) { this.bad('audio.update', x); }
     if (!this.live) return;
     const h = this.info; h.camMode = this.rig.mode; h.ping = s.stats.ping; h.spectating = me < 0; h.cinematic = this.rig.cinematic; h.scoreboard = input.isDown('scoreboard'); h.chargeCurl = me >= 0 && st.players[me].charge > 0.02 ? input.curlNow() : 0;
-    h.passTarget = me >= 0 && !(st.ball.owner >= 0 && st.players[st.ball.owner].team !== st.players[me].team) ? this.passTo(st, me, isSimple(S) ? this.simple.lobbing : input.isDown('lob') || input.isDown('lob2')) : -1; h.prompt = this.training?.prompt ?? null; h.switchTo = this.training || h.cinematic ? -1 : this.switcher.mark; h.switchHold = this.switcher.holding;
+    h.passTarget = me >= 0 && !(st.ball.owner >= 0 && st.players[st.ball.owner].team !== st.players[me].team) ? this.passTo(st, me, isSimple(S) ? this.simple.lobbing : input.isDown('lob') || input.isDown('lob2')) : -1; h.prompt = this.training?.prompt ?? null; h.switchTo = this.training || h.cinematic ? -1 : this.switcher.mark; h.switchHold = this.switcher.holding; h.moves = isSimple(S) && S.showKeys !== false && me >= 0 && !h.cinematic && !this.paused ? meaning(st, me, !this.training && s.setup.switching !== false) : null;
     try { hud.update(f, h); } catch (x) { this.bad('hud.update', x); }
     if (!hud.drawsPrompts) overlay.prompt(this.paused ? null : h.prompt);
     overlay.hintText(!this.paused && input.active && !input.locked && input.needsLock && !navigator.webdriver ? 'Click to take control' : '');
