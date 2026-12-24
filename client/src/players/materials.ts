@@ -24,7 +24,7 @@ export function skinMaterial(map: THREE.Texture, normalMap: THREE.Texture, u: Pl
     ['#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>
       float dsEye = 0.;
       void RE_Direct_Skin( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight ) {
-        float d = dot( geometryNormal, directLight.direction ); vec3 w = vec3( .34, .13, .07 ) * ( 1. - dsEye ); vec3 wrapL = saturate( ( d + w ) / ( 1. + w ) ); wrapL = mix( wrapL * wrapL, wrapL, .45 );
+        float d = dot( geometryNormal, directLight.direction ); vec3 w = vec3( .27, .11, .06 ) * ( 1. - dsEye ); vec3 wrapL = saturate( ( d + w ) / ( 1. + w ) ); wrapL = mix( wrapL * wrapL, wrapL, .45 );
         reflectedLight.directDiffuse += wrapL * directLight.color * BRDF_Lambert( material.diffuseColor ); vec3 irr = saturate( d ) * directLight.color;
         reflectedLight.directSpecular += irr * BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material ) * mix( .8, 1.6, dsEye );
       }
@@ -59,6 +59,6 @@ const FONT = '900 italic 1px "Arial Narrow", "Roboto Condensed", "Helvetica Neue
 export function numberTexture(num: number, name: string, fill: string, edge: string) {
   const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d')!; g.clearRect(0, 0, 512, 512); g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.lineJoin = 'round';
   const t = (s: string, x: number, y: number, px: number, max: number, lw: number, sp = 0) => { g.font = FONT.replace('1px', px + 'px'); g.letterSpacing = sp + 'px'; const w = g.measureText(s).width, k = Math.min(1, max / w); g.save(); g.translate(x, y); g.scale(k, 1); g.strokeStyle = edge; g.fillStyle = fill; g.lineWidth = lw; if (lw) g.strokeText(s, 0, 0); g.fillText(s, 0, 0); g.restore(); };
-  t(name.toUpperCase().slice(0, 14), 256, 66, 62, 400, 7, 4); t(String(num), 256, 356, 325, 315, 18); t(String(num), 64, 500, 118, 112, 9);
+  t(name.toUpperCase().slice(0, 14), 256, 66, 56, 285, 7, 2); t(String(num), 256, 356, 325, 315, 18); t(String(num), 64, 500, 118, 112, 9);
   const x = new THREE.CanvasTexture(c); x.colorSpace = THREE.SRGBColorSpace; x.anisotropy = 8; x.generateMipmaps = true; x.minFilter = THREE.LinearMipmapLinearFilter; return x;
 }

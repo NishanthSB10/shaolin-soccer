@@ -138,7 +138,7 @@ def build(ci):
     H = []; hu0 = lambda uv, r: np.stack([r[0] + uv[:, 0] * (r[2] - r[0]), r[1] + uv[:, 1] * (r[3] - r[1])], 1); HR = dict(hair=(0, .25, 1, 1), brow=(0, .002, .25, .25), lash=(.25, .002, .5, .25), beard=(.502, .002, 1, .246))
     def tex(kind, nm, dye=False): return rgba(f'{ARA}/textures/{kind}_{nm}{"_dye" if dye else ""}.png')
     def hadd(p, r, wfn=None, lift=0):
-        i, t_, uu = pmesh(p); a = fit(p, v)[i]; n_ = weldn(a, t_)[0]; w = knn_transfer(v[used], W[used], a, 4, 2); H.append([a + n_ * lift, t_, hu0(uu % 1 if False else uu, HR[r]), n_, w, r])
+        i, t_, uu = pmesh(p); a = fit(p, v)[i]; n_ = weldn(a, t_)[0]; hc_ = rig.J[B['head']] + [0, .09, .0]; rad = nrm(a - hc_); n_ = nrm(n_ * np.sign((n_ * rad).sum(1, keepdims=True) + 1e-6) * .45 + rad * .75) if r == 'hair' else n_; w = knn_transfer(v[used], W[used], a, 4, 2); H.append([a + n_ * lift, t_, hu0(uu % 1 if False else uu, HR[r]), n_, w, r])
     hadd(proxy('eyebrows_' + c['brow']), 'brow', lift=.0006); hadd(proxy('eyelashes_eyelashes01'), 'lash')
     if c['hair']: hadd(proxy('hair_' + c['hair']), 'hair')
     shell = None

@@ -8,6 +8,7 @@ import { PlayerView, setQuality } from './view';
 const NUMS = [1, 7, 4, 10, 9];
 export class Players implements IPlayers {
   load(p?: (k: number) => void) { return loadAll(p); }
+  setQuality(q: Quality) { setQuality(q); }
   create(setup: MatchSetup, scene: THREE.Scene, q: Quality) {
     setQuality(q); return setup.slots.map((s, i) => { const slot = i % 5, v = new PlayerView(i, s.char, (i < 5 ? 0 : 1) as Team, slot === 0, NUMS[slot], s.name); scene.add(v.root); return v; });
   }
