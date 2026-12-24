@@ -12,7 +12,7 @@ for (const sc of S) {
     const dt = st.dt ?? 1 / 60; if (st.set) for (const k in st.set) p[k] = Array.isArray(st.set[k]) ? [...st.set[k]] : st.set[k]; if (st.ball) ball.p = st.ball; if (st.owner !== undefined) ball.owner = st.owner; if (st.fp !== undefined) m.fp = st.fp; if (st.ev) m.onEvent({ who: 1, ...st.ev });
     for (let i = 0; i < st.n; i++) {
       f.dt = f.simDt = dt; f.time += dt; if (i) p.actT += dt; if (st.g) { p.v[1] -= st.g * dt; } for (let k = 0; k < 3; k++) p.p[k] += p.v[k] * dt; if (st.g && p.p[1] <= 0) { p.p[1] = 0; if (p.v[1] < 0) { p.v[1] = 0; p.grounded = true; } } if (st.turn) { p.body += st.turn * dt; p.yaw += st.turn * dt; } if (st.ballRel) { const s = Math.sin(p.body), c = Math.cos(p.body), [x, y, z] = st.ballRel; ball.p = [p.p[0] + x * c + z * s, p.p[1] + y, p.p[2] - x * s + z * c]; }
-      const t = performance.now(); m.update(p, f); ms += performance.now() - t; cnt++;
+      m.camPitch = p.pitch; if (st.cam) m.cam.set(st.cam); const t = performance.now(); m.update(p, f); ms += performance.now() - t; cnt++;
       if (st.every && i % st.every === 0) { out.push([m.px, m.py, m.pz, m.body, ...m.eye, ...ball.p, ...M.subarray(0, 56 * 16)]); }
     }
   }

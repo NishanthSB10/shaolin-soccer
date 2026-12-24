@@ -14,7 +14,7 @@ export class FlatSkeleton extends THREE.Skeleton {
 }
 export const settings = { lod: [9, 26], hero: false };
 export function setQuality(q: Quality) { settings.lod = q === 'low' ? [3.5, 13] : q === 'medium' ? [6, 19] : q === 'high' ? [10, 28] : [16, 42]; }
-const S = new THREE.Vector3(), I4 = new THREE.Matrix4(), SPH = new THREE.Sphere(new THREE.Vector3(0, .95, 0), 1.7);
+const S = new THREE.Vector3(), CP = new THREE.Vector3(), I4 = new THREE.Matrix4(), SPH = new THREE.Sphere(new THREE.Vector3(0, .95, 0), 1.7);
 const BONE = { head: B.head, chest: B.chest, hips: B.hips, handL: B.handL, handR: B.handR, footL: B.footL, footR: B.footR };
 let shMat: THREE.Material | null = null;
 export class PlayerView implements IPlayerView {
@@ -30,14 +30,21 @@ export class PlayerView implements IPlayerView {
   private add(p: Part, m: THREE.Material, kind: 0 | 1 | 2) {
     const o = this.mesh(p.geo, m); o.receiveShadow = true; o.castShadow = false;
     o.onBeforeRender = (_r, _s, cam) => {
+      if (this.fp) this.follow(o, cam);
       const d = S.setFromMatrixPosition(cam.matrixWorld).distanceTo(this.root.position) * ((cam as THREE.PerspectiveCamera).fov ? Math.tan((cam as THREE.PerspectiveCamera).fov * .00873) / .84 : 1), l = this.lodBias < 0 ? 0 : d < settings.lod[0] ? 0 : d < settings.lod[1] ? 1 : 2, g = p.groups[l]; let a = 0, b = g.length - 1;
       if (kind === 0) { if (this.fp) a = 1; if (this.gk) b = 1; } else if (kind === 1) { if (this.gk) a = 1; else b = 1; }
       p.geo.setDrawRange(g[a][0], g[b][0] + g[b][1] - g[a][0]);
     };
     this.root.add(o); this.meshes.push(o);
   }
+  /** First person: the body belongs under the lens that is actually used. The controller gets last frame's camera offset, what changed since then is made up here (legs stay on the ground). */
+  private follow(o: THREE.Mesh, cam: THREE.Camera) {
+    this.eye(S); S.subVectors(CP.setFromMatrixPosition(cam.matrixWorld), S); if (S.lengthSq() > .5) return; const m = this.motion, s = Math.sin(m.body), c = Math.cos(m.body), n = this.camNow; n.set(S.x * c - S.z * s, S.y, S.x * s + S.z * c); const e = cam.matrixWorld.elements; this.camP = Math.asin(Math.max(-1, Math.min(1, -e[9])));
+    const dx = n.x - m.cam[0], dy = n.y - m.cam[1], dz = n.z - m.cam[2]; o.matrixWorld.copy(this.root.matrixWorld); const w = o.matrixWorld.elements; w[12] += dx * c + dz * s; w[13] += dy; w[14] += dz * c - dx * s;
+  }
+  private camNow = new THREE.Vector3(); private camP = 0;
   update(f: Frame) {
-    const p = f.state.players[this.id]; if (!p) return; const m = this.motion; m.fp = this.fp; m.update(p, f); this.root.position.set(m.px, m.py, m.pz); this.root.rotation.y = m.body;
+    const p = f.state.players[this.id]; if (!p) return; const m = this.motion; m.fp = this.fp; if (this.fp) { m.cam[0] = this.camNow.x; m.cam[1] = this.camNow.y; m.cam[2] = this.camNow.z; m.camPitch = this.camP; } else { m.cam.fill(0); this.camNow.set(0, 0, 0); m.camPitch = p.pitch; } m.update(p, f); this.root.position.set(m.px, m.py, m.pz); this.root.rotation.y = m.body;
     const u = this.u; u.uChi.value.set(this.chiCol.r, this.chiCol.g, this.chiCol.b, m.chi * (1.1 + .35 * Math.sin(m.time * 21)) * (this.fp ? .35 : 1)); u.uWob.value.set(m.wobX, m.wobY, m.wobZ, 0); u.uWob2.value.set(m.time * 17, m.flap, m.flap * .5, m.flap);
   }
   onEvent(e: SimEvent) { this.motion.onEvent(e); }
