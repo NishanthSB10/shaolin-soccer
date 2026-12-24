@@ -32,7 +32,8 @@ export class MatchScene {
   async load(step: LoadStep) {
     const { engine: E, players } = this.h, s = this.session, breathe = () => new Promise<void>(r => setTimeout(r, 0));
     this.views = players.create(s.setup, E.scene, E.quality); this.fpOn = this.views.map(() => false); step(0.15, 'Lacing boots'); await breathe(); if (this.dead) return;
-    this.fx = createVfx(E); this.fx.setWeather(s.setup.stadium === 'harbor' ? 'rain' : s.setup.stadium === 'temple' ? 'petals' : 'clear'); await this.fx.ready;      // before the warm-up, which then covers it if (this.dead) return; step(0.35, 'Gathering chi'); await breathe();
+    this.fx = createVfx(E); this.fx.setWeather(s.setup.stadium === 'harbor' ? 'rain' : s.setup.stadium === 'temple' ? 'petals' : 'clear'); await this.fx.ready;   // weather first: the warm-up below then covers it
+    if (this.dead) return; step(0.35, 'Gathering chi'); await breathe();
     this.start(); this.advance(1 / 60, true); this.draw(1 / 60);                                     // a complete first frame, so that warm-up sees the final scene
     const w = E as IEngine & { warmup?(onProgress?: (k: number) => void): Promise<void>; snapLook?(): void }; w.snapLook?.();
     if (w.warmup) await w.warmup(k => step(0.35 + 0.25 * k, 'Warming up the crowd')); else await E.renderer.compileAsync(E.scene, E.camera);

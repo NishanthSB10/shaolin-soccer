@@ -95,6 +95,7 @@ for fr in range(NF):
         if c['scarf']: s=((wNeck>.25)|((wTorso>.5)&(np.linalg.norm(v0-v0[sk['joints'][bones['neck01']['head']]].mean(0),axis=1)<.12)))&(wHead<.5); v=v+n*np.where(s,.03,0)[:,None]; st_=np.floor(np.arctan2(v0[:,0],v0[:,2]-.0)*3.5)%2==0; col[s]=[.8,.8,.8]; col[s&st_]=[.12,.12,.12]; msk[s]=1; 
         fs=[body]; 
         hF=hairF[np.min(v0[hairF][:,:,1],1)>hy-.42]; hc2=v0[hF].mean(1); hF=hF[~((hc2[:,2]>cz+.02)&(hc2[:,1]<hy-.045))]
+        ed=np.linalg.norm(v[hF]-v[np.roll(hF,1,1)],axis=2).max(1); hF=hF[(v[hF][:,:,1].min(1)>H['head'][1]-.3)&(ed<.12)]   # posed: no strands below the shoulders, no stretched faces
         if c['longhair']: fs.append(hF); col[np.unique(hairF)]=c['hair']; msk[np.unique(hairF)]=0
         FF=np.concatenate(fs); me=bpy.data.meshes.new('p'); x=(i+.5)*1.5; y0=0 if fr!=7 else .0; Q=np.stack([v[:,0]+x,-v[:,2],v[:,1]],1); 
         if fr<4: Q[:,2]-=0
