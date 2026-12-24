@@ -4,6 +4,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import type { CharId, Frame, MatchState, PlayerState, Team } from '@ds/shared';
 import { loadAll, chars, clips } from './assets';
 import { fakePlayer } from './fake';
+import { Players } from './index';
 import { PlayerView, setQuality } from './view';
 console.log('lab start');
 const canvas = document.getElementById('c') as HTMLCanvasElement, R = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true }); R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.05; R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap;
@@ -16,7 +17,7 @@ const cam = new THREE.PerspectiveCamera(30, 1, .05, 200); const views: PlayerVie
 const state = { players: P, ball: { p: [0, .11, 60], v: [0, 0, 0], w: [0, 0, 0], owner: -1 } } as unknown as MatchState; const f: Frame = { dt: 0, simDt: 0, time: 0, me: -1, state };
 const step = (n: number, dt = 1 / 60, move = true) => { for (let i = 0; i < n; i++) { f.dt = f.simDt = dt; f.time += dt; for (const p of P) { p.actT += dt; if (move) { p.p[0] += p.v[0] * dt; p.p[1] += p.v[1] * dt; p.p[2] += p.v[2] * dt; } } for (const v of views) v.update(f); } ball.position.fromArray(state.ball.p); };
 Object.assign(window, { __lab: {
-  THREE, R, scene, cam, views, P, state, clips, chars, sun, step, setQuality,
+  THREE, R, scene, cam, Players, views, P, state, clips, chars, sun, step, setQuality,
   async init() { await loadAll(); return Object.keys(clips); },
   clear() { views.splice(0).forEach(v => v.dispose()); P.length = 0; },
   add(char: CharId, team: Team = 0, gk = false, num = 7, name = '') { const p = fakePlayer(char, team); p.id = P.length; p.slot = gk ? 0 : 1; P.push(p); const v = new PlayerView(p.id, char, team, gk, num, name || chars[char].name); v.lodBias = 0; scene.add(v.root); views.push(v); return p.id; },

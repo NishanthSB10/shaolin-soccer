@@ -18,7 +18,7 @@ class Out:
 def cyl_uv(v, q, a, b, back, rect, vr=None):
     """cylindrical unwrap of a tube around axis a->b, seam at direction `back`; per-corner fix at the seam. -> unwelded v idx, tris, uv"""
     d = nrm(b - a); z = nrm(np.array(back, float) - d * (np.array(back, float) @ d)); x = np.cross(d, z); r = v - a; ang = np.arctan2(r @ x, r @ z); h = r @ d; u = ang / (2 * np.pi) % 1; cu = u[q].copy(); c = cu.max(1) - cu.min(1) > .5; cu[c] = np.where(cu[c] < .5, cu[c] + 1, cu[c]); hv = h[q]
-    lo, hi = (h.min(), h.max()) if vr is None else vr; x0, y0, x1, y1 = rect; p = .003; U = np.stack([x0 + p + cu * (x1 - x0 - 2 * p) / 1.0, y1 - p - (hv - lo) / (hi - lo) * (y1 - y0 - 2 * p)], -1).reshape(-1, 2); U[:, 0] = np.minimum(U[:, 0], x1 + (x1 - x0) * .1)
+    lo, hi = (h.min(), h.max()) if vr is None else vr; x0, y0, x1, y1 = rect; p = .003; U = np.stack([x0 + p + cu * (x1 - x0 - 2 * p) / max(1., cu.max()), y1 - p - (hv - lo) / (hi - lo) * (y1 - y0 - 2 * p)], -1).reshape(-1, 2); U[:, 0] = np.minimum(U[:, 0], x1 + (x1 - x0) * .1)
     k = np.concatenate([q.reshape(-1, 1), np.round(U * 1e6).astype(np.int64)], 1); un, inv = np.unique(k, axis=0, return_inverse=True); return un[:, 0], inv.ravel().reshape(q.shape), un[:, 1:] / 1e6
 def tidy(V, Q, w):
     """straighten the hems: the simulated edge keeps its waves but loses curls"""

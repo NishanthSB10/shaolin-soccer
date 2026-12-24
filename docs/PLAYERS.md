@@ -43,7 +43,7 @@ Changing sim timings: edit the times in `tools/players/clips.py` (`hit=` is the 
 Sources in `$DS_SRC` (default `/home/claude/ss-src`): `mh/` = MakeHuman repo, `chars/npm/ara` = unpacked `ara3d-data` npm package, `chars/bvh/*.bvh` = CMU files, `chars/node` = `npm i meshoptimizer`. Python needs numpy, scipy, opencv, pillow, bpy; a C compiler for the preview renderer.
 ```
 python3 garments.py     # Blender cloth simulation of jersey and shorts (10-40 min, once) -> work/cloth.npz
-python3 kit.py          # full kit, atlas UVs, fold normals -> work/kit.npz
+python3 kit.py          # full kit, atlas UVs, fold normals -> work/kit.npz  (delete work/cover.npz when changing cover_sets in build.py)
 python3 paint.py        # kit textures; colours from TEAMS in shared/src/chars.ts
 python3 build.py [ids]  # characters: morphs (cast.py), kit fitting, weights, hair, beards, AO, skin atlas
 node pack.mjs [ids]     # LODs, quantisation, meshopt -> c<id>.bin
