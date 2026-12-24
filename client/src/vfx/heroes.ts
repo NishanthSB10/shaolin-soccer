@@ -24,7 +24,7 @@ void main(){ float dc=distance(cameraPosition,vW); vec3 v=(cameraPosition-vW)/dc
   else { h=.74+.2*b.r; }
   /* inside of the mouth glows */ if(vPart<.5&&vL.z>.1&&abs(vL.x)<.12&&vL.y<-.06&&vL.y>-.45) h=max(h,.62*smoothstep(.13,.05,abs(vL.x)));
   float er=a.r*.6+b.r*.4; float edge=er-mix(-.2,1.1,uDiss+tail*tail*.30*(1.-uDiss)); if(edge<0.) discard; h=max(h,smoothstep(.10,.0,edge)*.85); al*=mix(.93,.62,tail)*smoothstep(.35,1.6,dc)*smoothstep(-.02,.12,vW.y); if(al<.02) discard;
-  vec3 c=ramp(uCol,sat(h))*uGain*1.45+body; gl_FragColor=vec4(c*al,al*(.94-.45*h)); ${OUT} }` });
+  vec3 c=ramp(uCol,sat(h))*uGain*1.12+body; gl_FragColor=vec4(c*al,al*(.94-.45*h)); ${OUT} }` });
     this.mesh = new THREE.Mesh(geo, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 20; this.mesh.visible = false;
   }
   begin(x: number, y: number, z: number) { this.n = 0; this.hd = 0; this.on = true; this.diss = 1; this.push(x, y, z); this.lx = x; this.ly = y; this.lz = z; }
@@ -68,8 +68,8 @@ in vec4 iS; out vec3 vN; out vec3 vW; out vec3 vL; out float vNz; flat out vec4 
       fragmentShader: COMMON + /* glsl */`in vec3 vN; in vec3 vW; in vec3 vL; in float vNz; flat in vec4 vS; uniform sampler2D tPalm; uniform vec3 uG,uO;
 void main(){ float dc=distance(cameraPosition,vW); vec3 v=(cameraPosition-vW)/dc, n=normalize(vN); if(dot(n,v)<0.) n=-n; float f=1.-sat(dot(n,v)), fr=f*f; vec3 t=texture2D(tPalm,vL.xy*.5+.5).rgb; t.rg*=smoothstep(.18,.55,vNz); vec3 a=texture2D(tNoise,vL.xy*.55+vec2(0.,-uTime*.35)).rgb, b=texture2D(tNoise,vL.xy*1.3+vec2(uTime*.2,uTime*-.55)).rgb;
   float age=vS.x; float r=length(vL.xy-vec2(-.015,.32)); float show=age<1.?smoothstep(0.,.22,age*1.75+.0-r-(a.r-.5)*.35):1.; float gone=age>1.?smoothstep(-.12,.12,(2.-age)*1.35-.12-(a.r*.7+b.r*.3)):1.; float al=show*gone; float edge=(1.-show)*step(.01,show)+(1.-gone)*step(.01,gone);
-  al*=smoothstep(-.52,.02,vL.y+(a.r-.5)*.25)*smoothstep(.0,.35,vW.y)*smoothstep(.4,1.8,dc); if(al<.01) discard; float w=vS.y*3.2, rp=length(vL.xy-vS.zw); float rip=(exp(-pow((rp-w)*9.,2.))+.6*exp(-pow((rp-w*.6)*11.,2.)))*exp(-vS.y*2.2);
-  float veins=pow(b.b,3.)*t.b; vec3 c=uG*(.16+.55*fr+.22*a.r*t.b+veins*.35)+uO*(t.r*1.9+t.g*.32+fr*fr*1.0)+mix(uO,vec3(1.),.4)*rip*1.7+uO*edge*1.5; vec3 h=normalize(uSun+v); c+=uSunC*pow(max(dot(n,h),0.),50.)*.35; float op=.22+.26*fr+t.r*.35+rip*.3; gl_FragColor=vec4(c*uGain*al,op*al); ${OUT} }` });
+  al*=smoothstep(-.52,.02,vL.y+(a.r-.5)*.25)*smoothstep(.0,.35,vW.y)*smoothstep(.4,1.8,dc); if(al<.01) discard; float w=vS.y*3.2, rp=length(vL.xy-vS.zw); float rip=(exp(-pow((rp-w)*17.,2.))+.5*exp(-pow((rp-w*.6)*22.,2.)))*exp(-vS.y*2.6);
+  float veins=pow(b.b,3.)*t.b; vec3 c=uG*(.07+.42*fr+.20*a.r*t.b+veins*.45)+uO*(t.r*t.r*1.35+t.r*.12+fr*fr*.12)+mix(uO,uG,.35)*rip*.9+uO*edge*1.5; vec3 h=normalize(uSun+v); c+=uSunC*pow(max(dot(n,h),0.),50.)*.35; float op=.30+.28*fr+t.r*.30+rip*.3; gl_FragColor=vec4(c*uGain*al,op*al); ${OUT} }` });
     this.mesh = new THREE.InstancedMesh(g, m, 2); this.mesh.frustumCulled = false; this.mesh.renderOrder = 21; this.mesh.visible = false; this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   }
   /** palm facing yaw. size = fingertip height above the wrist, metres */
@@ -106,7 +106,7 @@ export class Sheath {
 void main(){ vec3 T=uDir, B=normalize(abs(T.y)<.95?cross(T,vec3(0.,1.,0.)):vec3(1.,0.,0.)), N=cross(B,T); vec3 q=position; float b=max(-q.y,0.); float fl=1.; vec3 p=q*uR; p.xz*=1.-.55*b*b; p.y-=b*b*uLen; p.xz*=1.+.22*b*sin(b*8.-uTime*30.+atan(q.x,q.z)*3.); vL=q; vW=uP+B*p.x+T*p.y+N*p.z; vN=normalize(B*q.x+T*(q.y+b*.0)+N*q.z); gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`,
       fragmentShader: COMMON + /* glsl */`uniform vec3 uCol; uniform float uK,uKind; in vec3 vL; in vec3 vN; in vec3 vW;
 void main(){ float dc=distance(cameraPosition,vW); vec3 v=(cameraPosition-vW)/dc, n=normalize(vN); float nv=abs(dot(n,v)), b=max(-vL.y,0.), an=atan(vL.x,vL.z)*.1592; vec3 a=texture2D(tNoise,vec2(an*2.,b*.45-vL.y*.1+uTime*2.2)).rgb, c=texture2D(tNoise,vec2(an*3.+.4,b*.8+uTime*3.4)).rgb; float rim=pow(1.-nv,1.6);
-  float h=sat(rim*(.75+.3*step(0.,vL.y))+.20-b*.75+(a.r*.5+c.r*.35-.42)*1.1*(b+.35)); float al=smoothstep(.05,.45,h)*uK*smoothstep(0.,.12,vW.y)*smoothstep(.3,1.2,dc); if(al<.004) discard; vec3 col=ramp(uCol,h*(1.-b*.3))*uGain*1.25; gl_FragColor=vec4(col*al,al*.25*h); ${OUT} }` });
+  float fr=max(vL.y,0.); float h=sat(rim*(.62-.30*fr)*(.35+c.r*1.1)+.16-b*.75+(a.r*.5+c.r*.35-.42)*1.2*(b+.35)); float al=smoothstep(.05,.45,h)*uK*smoothstep(0.,.12,vW.y)*smoothstep(.3,1.2,dc); if(al<.004) discard; vec3 col=ramp(uCol,h*(1.-b*.3))*uGain*1.25; gl_FragColor=vec4(col*al,al*.25*h); ${OUT} }` });
     this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 24; this.mesh.visible = false;
   }
   tick(dt: number) { this.k += clamp(this.to - this.k, -dt * 5, dt * 9); this.u.uK.value = this.k; this.mesh.visible = this.k > .01; }

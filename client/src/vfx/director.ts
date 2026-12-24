@@ -39,7 +39,7 @@ export class Director {
   update(f: Frame, camera: THREE.Camera, V: IPlayerView[]) {
     const s = this.s, st = f.state, b = st.ball, dt = f.simDt, now = s.now, p = b.p, me = f.me >= 0 ? st.players[f.me] : null; this.first = !!me && Math.hypot(camera.position.x - me.p[0], camera.position.z - me.p[2]) < .75 && Math.abs(camera.position.y - me.p[1] - 1.6) < .8;
     if (this.lx > 1e8 || Math.hypot(p[0] - this.lx, p[1] - this.ly, p[2] - this.lz) > 9) { this.lx = this.px = p[0]; this.ly = p[1]; this.lz = this.pz = p[2]; this.trail?.stop(); this.trail = null; this.endHelix(); if (this.pw !== 'none') this.finish(this.pw, false); }
-    this.big = 1 + .55 * smooth(14, 36, camera.position.distanceTo(this.tv.set(p[0], p[1], p[2]))); s.dragon.scale = .62 * Math.min(this.big, 1.5);
+    this.big = 1 + .55 * smooth(7, 28, camera.position.distanceTo(this.tv.set(p[0], p[1], p[2]))); s.dragon.scale = .62 * Math.min(this.big, 1.5);
     const dx = p[0] - this.lx, dy = p[1] - this.ly, dz = p[2] - this.lz, d = Math.hypot(dx, dy, dz), sp = Math.hypot(b.v[0], b.v[1], b.v[2]); if (sp > .5) { this.fx = b.v[0] / sp; this.fy = b.v[1] / sp; this.fz = b.v[2] / sp; } U.uEm.value[10].set(p[0], p[1], p[2], 0);
     s.ball.tick(b, dt, this.first, camera.position.distanceTo(this.tv.set(p[0], p[1], p[2])));
     if (b.power !== this.pw) { if (this.pw !== 'none') this.finish(this.pw, true); this.pw = b.power; this.seg = 0; }
@@ -69,6 +69,7 @@ export class Director {
     const s = this.s, p = b.p, c = KC[k], G = s.glow, S = s.smoke, sh = s.sheath, su = sh.u; this.seg += d; if (this.trail) { this.trail.stop(); this.trail = null; }
     su.uP.value.set(p[0], p[1], p[2]); su.uDir.value.set(this.fx, this.fy, this.fz).normalize(); su.uCol.value.copy(c); sh.to = 1; const m = clamp(Math.ceil(d / .35), 1, 8), X = (q: number) => mix(this.lx, p[0], q), Y = (q: number) => mix(this.ly, p[1], q), Z = (q: number) => mix(this.lz, p[2], q);
     su.uR.value = .22; s.light(0, p[0] - this.fx * .4, p[1] + .3, p[2] - this.fz * .4, c, k === 'dragon' || k === 'comet' ? 70 : 38, 7);
+    s.glow.at(p[0], p[1], p[2]).life(.07).tile(T.GLOW).size(1.5 * this.big, 1.9 * this.big).col(c, k === 'dragon' || k === 'comet' ? .55 : .3).add(1).fade(.01, .9).go();
     if (k === 'dragon') {
       su.uR.value = .24; su.uLen.value = 1.3; this.helix(2, RIB.FIRE, c, .9, .10, .30, .34, .26, 1.3, now, b, .3); s.distort(p[0] - this.fx, p[1], p[2] - this.fz, 1.4, .22);
       for (let i = 0; i < m; i++) { const q = rnd(), x = X(q) - this.fx * .5, y = Y(q), z = Z(q) - this.fz * .5; if (rnd() < s.q * d / m * .75) this.fire(x, y, z, 1, c, .5, .8, .38, 1, .02, .5, 0, 0, 0, .8); if (rnd() < .8) this.embers(x, y, z, 2, c, .3, .8, 1.1, b.v[0] * .06, b.v[2] * .06); }

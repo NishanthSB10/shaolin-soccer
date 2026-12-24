@@ -16,7 +16,7 @@ uniform float uTime, uPx, uGain; uniform vec3 uSun, uSunC, uAmbT, uAmbB; uniform
 uniform sampler2D tNoise;
 #define sat(x) clamp(x,0.,1.)
 /* one hue -> saturated dark embers ... near-white core, h = heat 0..1 */
-vec3 ramp(vec3 c, float h){ return pow(max(c, vec3(.004)), vec3(mix(2.0, .50, h*h*(3.-2.*h)))) * h * (.60 + 2.5*h*h); }
+vec3 ramp(vec3 c, float h){ return pow(max(c, vec3(.004)), vec3(mix(1.9, .64, h*h*(3.-2.*h)))) * h * (.60 + 2.5*h*h); }
 /* diffuse light from sky, sun and the pooled effect lights at a world point */
 vec3 envLight(vec3 p, vec3 n){
   vec3 l = mix(uAmbB, uAmbT, n.y*.5+.5) + uSunC * max(dot(n,uSun),0.) * .3183;

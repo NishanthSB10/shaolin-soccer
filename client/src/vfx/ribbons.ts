@@ -40,7 +40,7 @@ void main(){ float n=floor(iB.x/100.), i=position.x, m=n-1.; if(n<2.||i>m){ gl_P
   vFade=smoothstep(1.,.75,s)*smoothstep(.3,1.3,dc)*smoothstep(.0,.12,sl); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`,
       fragmentShader: COMMON + /* glsl */`in vec4 vD; flat in vec4 vC; in vec3 vN; in float vFade; in vec3 vW; flat in float vId;
 void main(){ float x=vD.x, s=vD.y, ty=floor(vId), e=1.-x*x; vec2 fl=vec2(vD.z*.55+uTime*1.6, x*.35+fract(vId)*7.); vec3 n=texture2D(tNoise,fl).rgb, n2=texture2D(tNoise,fl*vec2(2.1,1.7)+vec2(uTime*.7,.3)).rgb; vec3 c; float a, add=1.;
-  if(ty<.5){ float h=sat(e*1.25*(1.-s*.75)-(n.r*.75+n2.r*.45)*(.25+s*1.05)+.18); c=ramp(vC.rgb,h)*uGain*1.5; a=smoothstep(0.,.25,h); add=.75; }
+  if(ty<.5){ vec3 st=texture2D(tNoise,vec2(vD.z*.22+uTime*1.1,x*.8+fract(vId)*5.)).rgb; float h=sat(e*1.35*(1.-s*.8)*(.45+st.b*.75)-(n.r*.8+n2.r*.5)*(.42+s*1.0)+.16); c=ramp(vC.rgb,h)*uGain*1.25; a=smoothstep(0.,.35,h); add=.8; }
   else if(ty<1.5){ float q=pow(texture2D(tNoise,vec2(vD.z*.10-uTime*.5,x*.9+fract(vId)*9.)).b,2.2); a=q*e*e*.8*(1.-s)*vD.w; c=mix(vC.rgb,vec3(1.),.35)*(uAmbT*.55+uSunC*.12)+vC.rgb*.25*uGain; add=.35; }
   else if(ty<2.5){ vec3 v=normalize(cameraPosition-vW), nn=normalize(vN+(vec3(n.r,n2.r,n.b)-.5)*1.3); float f=pow(1.-sat(dot(nn,v)),2.5); vec3 h=normalize(uSun+v); vec3 r=reflect(-v,nn); vec3 sky=mix(uAmbB*.5,uAmbT*1.3,smoothstep(-.1,.5,r.y));
     c=vC.rgb*(.10+.25*n.r)*(uAmbT+uSunC*.2)+sky*(.12+f*.9)+uSunC*pow(max(dot(nn,h),0.),70.)*1.6+vC.rgb*uGain*(pow(n2.b,3.)*.9+f*.7); a=sat(smoothstep(0.,.25,e-(n.g*.55*s+s*.4))*(.42+f*.5)); add=.15; }
