@@ -20,6 +20,11 @@ export const DEFAULT_KEYS: Readonly<Record<Action, string>> = {
   reset: 'KeyR', pause: 'Escape', perf: 'F3',
 };
 
+/** What a key does in the Simple controls; null = not needed there. */
+const SIMPLE: Partial<Record<Action, string | null>> = { sprint: 'Sprint (with tackle: slide)', pass: 'Pass (hold to lob) / call for it', lob: null, lob2: null, tackle: 'Tackle / dodge with the ball', skill: null };
+export const isSimple = (s: { controls?: string } | undefined): boolean => s?.controls !== 'classic';
+export const actionsFor = (simple: boolean) => simple ? ACTIONS.filter(a => SIMPLE[a.id] !== null).map(a => ({ ...a, label: SIMPLE[a.id] ?? a.label })) : ACTIONS;
+
 export const boundTo = (keys: Record<string, string>, a: Action): string => keys[a] ?? DEFAULT_KEYS[a];
 
 /** 'KeyW' -> 'W', 'Mouse0' -> 'LMB' ... for prompts and the settings screen. */

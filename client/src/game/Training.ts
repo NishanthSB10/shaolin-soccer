@@ -1,7 +1,7 @@
 /** Free practice: a keeper in goal, one team-mate to pass to, endless chi, no clock, and a short course of prompts. */
 import { AWAY_LINEUP, CHARS, CHI_MAX, DEFAULT_LINEUP, HALF_L, type CharId, type MatchSetup, type MatchState, type PlayerState, type SimEvent, type StadiumId } from '@ds/shared';
 import type { HudPrompt, Settings } from '../contracts';
-import { boundTo, keyLabel, type Action } from './bindings';
+import { boundTo, isSimple, keyLabel, type Action } from './bindings';
 
 const ME = 1, MATE = 2, RIVAL = 6, KEEPER = 5;
 interface Lesson { title: string; text: string; setup?: 'rival' | 'toss'; hit?(e: SimEvent): boolean; watch?(t: Training, p: PlayerState, s: MatchState, dt: number): boolean }
@@ -14,31 +14,33 @@ export class Training {
   /** placed the player: the app turns the view */
   onPlace: (yaw: number) => void = () => {};
   private i = 0; private doneT = -1; private dist = 0; private idle = 0; private goalT = 0; private heldT = 0; private lessonT = 0; private L: Lesson[]; private toPlace = true;
-  constructor(set: Settings, char: CharId) {
-    const k = (a: Action) => keyLabel(boundTo(set.keys, a)), kick = (e: SimEvent, ...kinds: string[]) => e.t === 'kick' && e.who === ME && kinds.includes(e.kind), C = CHARS[char];
-    this.L = [
+  constructor(private set: Settings, private char: CharId) { this.L = this.lessons(); this.prompt = { title: '', text: '', step: 1, steps: this.L.length, done: false }; this.show(); }
+  /** keys or controls were changed in the pause menu */
+  refresh() { this.L = this.lessons(); const l = this.L[this.i]; if (l) this.prompt.text = l.text; }
+  private lessons(): Lesson[] {
+    const set = this.set, char = this.char, easy = isSimple(set), self = easy && (set.autoSprint ?? true), k = (a: Action) => keyLabel(boundTo(set.keys, a)), kick = (e: SimEvent, ...kinds: string[]) => e.t === 'kick' && e.who === ME && kinds.includes(e.kind), C = CHARS[char];
+    return [
       { title: 'Move', text: `${k('forward')} ${k('left')} ${k('back')} ${k('right')} to run, mouse to look around.`, watch: (t, p, _s, dt) => (t.dist += Math.hypot(p.v[0], p.v[2]) * dt) > 9 },
-      { title: 'Sprint', text: `Hold ${k('sprint')} while running.`, watch: (t, p, _s, dt) => (t.dist += Math.hypot(p.v[0], p.v[2]) > 6.6 ? dt : 0) > 1 },
+      { title: 'Sprint', text: self ? `You sprint by yourself until you have the ball. With it, hold ${k('sprint')}.` : `Hold ${k('sprint')} while running.`, watch: (t, p, _s, dt) => (t.dist += Math.hypot(p.v[0], p.v[2]) > 6.6 ? dt : 0) > (self ? 2.5 : 1) },
       { title: 'Dribble', text: 'Run into the ball: it stays at your feet. Sprinting pushes it further ahead.', watch: (t, p, s, dt) => (t.dist += s.ball.lastTouch === ME && Math.hypot(s.ball.p[0] - p.p[0], s.ball.p[2] - p.p[2]) < 2 ? Math.hypot(p.v[0], p.v[2]) * dt : 0) > 9 },
       { title: 'Shoot', text: `Hold ${k('shoot')} to charge, aim, release. ${k('reset')} brings the ball back.`, hit: e => kick(e, 'shot') },
       { title: 'Beat the keeper', text: 'Aim for a corner. A longer hold hits harder but climbs more.', hit: e => e.t === 'goal' && e.team === 0 },
       { title: 'Bend it', text: `Swipe the mouse sideways while you release ${k('shoot')}.`, hit: e => kick(e, 'shot', 'volley') && Math.abs(this.curl) > 0.3 },
       { title: 'Pass', text: `Look at your team-mate and tap ${k('pass')}.`, hit: e => kick(e, 'pass') },
-      { title: 'Lob', text: `${k('lob')} or ${k('lob2')} chips the ball over everyone.`, hit: e => kick(e, 'lob') },
+      { title: 'Lob', text: easy ? `Hold ${k('pass')} instead of tapping it: the ball goes over everyone.` : `${k('lob')} or ${k('lob2')} chips the ball over everyone.`, hit: e => kick(e, 'lob') },
       { title: 'Wind step', text: `Jump with ${k('jump')}, then press it again in the air.`, hit: e => e.t === 'jump' && e.who === ME && e.wind },
       { title: 'Volley', text: `Hit ${k('shoot')} while the ball is in the air. ${k('reset')} tosses another one.`, setup: 'toss', hit: e => kick(e, 'volley', 'bicycle', 'header') },
-      { title: 'Win the ball', text: `Sprint at the rival and slide with ${k('tackle')}.`, setup: 'rival', hit: e => (e.t === 'tackle' && e.who === ME) || (e.t === 'steal' && e.who === ME) },
-      { title: 'Dodge', text: `${k('skill')} spins you past a tackle. Nobody can touch you for a moment.`, hit: e => e.t === 'dodge' && e.who === ME },
+      { title: 'Win the ball', text: self ? `${k('tackle')} next to the rival pokes the ball away. Add ${k('sprint')} to slide.` : `Sprint at the rival and slide with ${k('tackle')}.`, setup: 'rival', hit: e => (e.t === 'tackle' && e.who === ME) || (e.t === 'steal' && e.who === ME) },
+      { title: 'Dodge', text: `${easy ? `With the ball, ${k('tackle')}` : k('skill')} spins you past a tackle. Nobody can touch you for a moment.`, hit: e => e.t === 'dodge' && e.who === ME },
       { title: C.powerName, text: `Your chi is full. Take the ball and hold ${k('power')}. ${C.powerDesc}`, hit: e => e.t === 'power' && e.who === ME },
       { title: 'Run on the wall', text: `Sprint at the edge of the pitch and jump into the barrier.`, watch: (_t, p) => p.wall > 0 },
       { title: 'Wide camera', text: `${k('camera')} switches the view. Hold ${k('focus')} in first person to keep your eyes on the ball.`, watch: t => t.switchedCam },
     ];
-    this.prompt = { title: '', text: '', step: 1, steps: this.L.length, done: false }; this.show(set);
   }
-  private show(set?: Settings) {
+  private show() {
     const l = this.L[this.i], p = this.prompt; p.done = false; this.dist = 0; this.lessonT = 0; this.switchedCam = false;
     if (l) { p.title = l.title; p.text = l.text; p.step = this.i + 1; if (l.setup) this.toPlace = true; }
-    else { p.title = 'You are ready'; p.text = 'Practise as long as you like. Press Esc to leave.'; p.step = p.steps = 0; } void set;
+    else { p.title = 'You are ready'; p.text = 'Practise as long as you like. Press Esc to leave.'; p.step = p.steps = 0; }
   }
   /** Reset key */
   reset() { this.toPlace = true; }

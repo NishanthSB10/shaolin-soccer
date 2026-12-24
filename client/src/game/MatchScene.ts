@@ -7,14 +7,14 @@ import { CameraRig } from './CameraRig';
 import type { Input } from './Input';
 import type { Overlay } from './Overlay';
 import type { Perf } from './Perf';
-import { Switcher } from './Switcher';
+import { SimpleKeys } from './SimpleKeys'; import { isSimple } from './bindings'; import { Switcher } from './Switcher';
 import type { Training } from './Training';
 
 export interface Host { engine: IEngine; input: Input; hud: IHud; audio: IAudio; players: IPlayers; overlay: Overlay; perf: Perf; settings: Settings; onEnd(s: MatchState): void }
 export type LoadStep = (k: number, label: string) => void;
 
 export class MatchScene {
-  readonly switcher = new Switcher(); /** bodies changed so far (tests) */ switches = 0;
+  readonly simple = new SimpleKeys(); readonly switcher = new Switcher(); /** bodies changed so far (tests) */ switches = 0;
   private lastMe = -1;
   readonly rig: CameraRig; readonly frame: Frame; readonly info: HudInfo;
   views: IPlayerView[] = []; fx!: IVfx;
@@ -60,7 +60,7 @@ export class MatchScene {
   begin() { this.live = true; this.start(); this.h.hud.show(true); this.h.input.setActive(true); this.h.audio.music('match'); }
 
   private sample(out: PlayerInput) {
-    this.h.input.sample(out); const o = this.override; if (o) Object.assign(out, o);
+    const S = this.h.settings; this.h.input.sample(out); if (isSimple(S)) out.btn = this.simple.apply(out.btn, this.session.cur, this.session.me, out.mx, out.mz, S.autoSprint ?? true); const o = this.override; if (o) Object.assign(out, o);
     Object.assign(this.lastInput, out); if (this.training) this.training.curl = Math.abs(out.curl) > 0.02 ? out.curl : this.training.curl * 0.8;
   }
   private bad(where: string, e: unknown) { if (this.errs.has(where)) return; this.errs.add(where); console.error(`[${where}]`, e); }
@@ -116,7 +116,7 @@ export class MatchScene {
     try { audio.update(f, E.camera); } catch (x) { this.bad('audio.update', x); }
     if (!this.live) return;
     const h = this.info; h.camMode = this.rig.mode; h.ping = s.stats.ping; h.spectating = me < 0; h.cinematic = this.rig.cinematic; h.scoreboard = input.isDown('scoreboard'); h.chargeCurl = me >= 0 && st.players[me].charge > 0.02 ? input.curlNow() : 0;
-    h.passTarget = me >= 0 && !(st.ball.owner >= 0 && st.players[st.ball.owner].team !== st.players[me].team) ? passTarget(st, me, input.yaw, input.isDown('lob') || input.isDown('lob2')) : -1; h.prompt = this.training?.prompt ?? null; h.switchTo = this.training || h.cinematic ? -1 : this.switcher.mark; h.switchHold = this.switcher.holding;
+    h.passTarget = me >= 0 && !(st.ball.owner >= 0 && st.players[st.ball.owner].team !== st.players[me].team) ? passTarget(st, me, input.yaw, isSimple(S) ? this.simple.lobbing : input.isDown('lob') || input.isDown('lob2')) : -1; h.prompt = this.training?.prompt ?? null; h.switchTo = this.training || h.cinematic ? -1 : this.switcher.mark; h.switchHold = this.switcher.holding;
     try { hud.update(f, h); } catch (x) { this.bad('hud.update', x); }
     if (!hud.drawsCursor) overlay.cursor(this.rig.mode === 'wide' && me >= 0 && !this.paused && !h.cinematic && input.device === 'mouse', input.curX, input.curY);
     if (!hud.drawsPrompts) overlay.prompt(this.paused ? null : h.prompt);
@@ -132,7 +132,7 @@ export class MatchScene {
     for (let i = 0; i < ev.length; i++) if (ev[i].t === 'phase' || ev[i].t === 'goal') this.event(ev[i]);
     if (s.view.phase === 'end' && !this.ended && (this.endT += dt) > END_DELAY) { this.ended = true; this.h.onEnd(s.view); }
   }
-  setPaused(on: boolean) { this.paused = on; if (!this.session.online) this.session.paused = on; }
+  setPaused(on: boolean) { this.simple.reset(); this.paused = on; if (!this.session.online) this.session.paused = on; }
 
   dispose() {
     if (this.dead) return; this.dead = true; const h = this.h, E = h.engine; h.input.setActive(false); h.overlay.hide(); h.hud.show(false); E.fx.slowmo(0); E.fx.speed(0);

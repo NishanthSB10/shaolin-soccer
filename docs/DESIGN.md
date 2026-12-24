@@ -36,6 +36,8 @@ Metres, Y up. Pitch X −34..34, Z −22..22. Home attacks +X. yaw: forward = (s
 - Movement kung-fu always available: double-jump wind step (small chi), wall-run, slide, spin dodge, air volleys. Falls and knockbacks are exaggerated and funny.
 - Characters and powers: `shared/src/chars.ts`. Input flags and states: `shared/src/types.ts` (READ IT FIRST).
 - First-person feel: you see your body, legs and kicks; the ball has a subtle ground marker / off-screen arrow; FOV widens with speed; a light auto-aim on passes only.
+- Controls come as **Simple** (default, `client/src/game/SimpleKeys.ts`: RMB tap = pass, hold = lob; E = tackle, or dodge with the ball; sprint by itself without the ball, Shift + E = slide) and **Classic**
+  (the keys below). Simple only translates buttons on the client, so both can meet in one match.
 - Default keys: WASD, mouse look, LMB shoot (hold), RMB pass / call for it, MMB or Z lob, Q switch player (tap best, hold to choose), Space jump, Shift sprint, E tackle/slide, C skill dodge, F power, V camera, Tab scoreboard,
   1–4 quick chat, Esc pause. In wide camera: movement is screen-relative, aim = mouse cursor ground point or movement direction.
 

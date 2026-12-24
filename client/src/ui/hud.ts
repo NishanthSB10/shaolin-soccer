@@ -2,7 +2,7 @@
 import { Vector3 } from 'three';
 import { HALF_L, HALF_W, CHI_MAX, NUM_PLAYERS, TEAM_SIZE, WALL_H, type Frame, type SimEvent, type PowerKind } from '@ds/shared';
 import type { HudInfo, IApp, IHud } from '../contracts';
-import { boundTo, keyLabel, type Action } from '../game/bindings';
+import { boundTo, isSimple, keyLabel, type Action } from '../game/bindings';
 import { CHARS, CHAT, POSITIONS, TEAMS, TEAM_UI, record } from './data';
 import { clock, ctx, h, ink, store } from './dom';
 
@@ -87,11 +87,11 @@ export function createHud(root: HTMLElement, appArg?: IApp): IHud {
   // ---------- first-match key hints: one at a time, each shown a few times ever
   function hint(f: Frame, hi: HudInfo) {
     if (games > 2 || hi.prompt || f.me < 0 || f.state.phase !== 'play') { setPrompt(''); return; } const s = f.state, me = s.players[f.me], o = s.ball.owner; let a = '';
-    if (me.chi >= CHI_MAX) a = 'power'; else if (o === f.me) a = me.charge > 0 ? 'curl' : (seen.shoot ?? 0) < 4 ? 'shoot' : 'pass'; else if (o >= 0 && teamOf(o) !== me.team && Math.hypot(s.players[o].p[0] - me.p[0], s.players[o].p[2] - me.p[2]) < 4.5) a = 'tackle'; else if ((hi.switchTo ?? -1) >= 0 && (seen.switch ?? 0) < 5) a = 'switch'; else if (o >= 0 && teamOf(o) === me.team && (seen.call ?? 0) < 4) a = 'call';
+    if (me.chi >= CHI_MAX) a = 'power'; else if (o === f.me) a = me.charge > 0 ? 'curl' : (seen.dodge ?? 0) < 4 && s.players.some(p => p.team !== me.team && Math.hypot(p.p[0] - me.p[0], p.p[2] - me.p[2]) < 2.6) ? 'dodge' : (seen.shoot ?? 0) < 4 ? 'shoot' : 'pass'; else if (o >= 0 && teamOf(o) !== me.team && Math.hypot(s.players[o].p[0] - me.p[0], s.players[o].p[2] - me.p[2]) < 4.5) a = 'tackle'; else if ((hi.switchTo ?? -1) >= 0 && (seen.switch ?? 0) < 5) a = 'switch'; else if (o >= 0 && teamOf(o) === me.team && (seen.call ?? 0) < 4) a = 'call';
     if ((seen[a] ?? 0) >= 6) a = ''; if (a !== promptA) { if (performance.now() - promptT < 900 && promptA) return; promptT = performance.now(); if (a) { seen[a] = (seen[a] ?? 0) + 1; store.set('seen', seen); } setPrompt(a); }
   }
-  const HINTS: Record<string, [Action | '', string]> = { shoot: ['shoot', 'Hold to charge a shot'], pass: ['pass', 'Pass'], curl: ['', 'Swipe as you let go to curl it'], tackle: ['tackle', 'Tackle'], call: ['pass', 'Call for the ball'], switch: ['switch', 'Switch player. Hold to choose'], power: ['power', 'Hold for your power'] };
-  function setPrompt(a: string) { if (a === promptA && a === c.prompt) return; promptA = c.prompt = a; cls(prompt, 'on', !!a); if (a) { const [k, t] = HINTS[a]; prompt.replaceChildren(k ? h('span', { class: 'key' }, key(k)) : '', t); } }
+  const HINTS: Record<string, [Action | '', string]> = { shoot: ['shoot', 'Hold to charge a shot'], pass: ['pass', 'Pass'], curl: ['', 'Swipe as you let go to curl it'], tackle: ['tackle', 'Tackle'], dodge: ['skill', 'Dodge'], call: ['pass', 'Call for the ball'], switch: ['switch', 'Switch player. Hold to choose'], power: ['power', 'Hold for your power'] };
+  function setPrompt(a: string) { if (a === promptA && a === c.prompt) return; promptA = c.prompt = a; cls(prompt, 'on', !!a); if (a) { const easy = isSimple(ctxApp()?.settings), k = a === 'dodge' ? easy ? 'tackle' : 'skill' : HINTS[a][0], t = a === 'pass' && easy ? 'Pass. Hold to lob' : HINTS[a][1]; prompt.replaceChildren(k ? h('span', { class: 'key' }, key(k)) : '', t); } }
 
   return {
     drawsPrompts: true, drawsCursor: true,

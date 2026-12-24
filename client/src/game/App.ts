@@ -59,7 +59,7 @@ export class App implements IApp {
   // ------------------------------------------------------------------------------------ settings
   private apply() {
     const s = this.settings; if (!query.has('q')) this.engine.setQuality(s.quality); this.audio.setVolumes(s.vol); this.input.rebind(); this.perf.setSmall(s.showFps);
-    const sc = this.scene; if (sc && this.state === 'match') sc.rig.setMode(s.cam, sc.session.me);
+    const sc = this.scene; if (sc && this.state === 'match') sc.rig.setMode(s.cam, sc.session.me); sc?.training?.refresh();
   }
   saveSettings() { storeSettings(this.settings); this.apply(); }
 
