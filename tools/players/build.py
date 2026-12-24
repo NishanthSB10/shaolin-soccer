@@ -124,10 +124,29 @@ def build(ci):
     KW /= np.maximum(KW.sum(1, keepdims=True), 1e-9); KW = shoulders(KW, K, rig); Kn = normals(K, kt_w)
     # ----- skin -----
     kq, kqt = q[cs['keep']], qt[cs['keep']]; u, iv = np.unique(np.stack([kq.ravel(), kqt.ravel()], 1), axis=0, return_inverse=True); st = tris(iv.reshape(-1, 4)); si = u[:, 0]; suv = Bm['vt'][u[:, 1]]; sv, sn, sw = v[si], bn[si], shoulders(W[si], v[si], rig)
-    hd = suv[:, 0] > .625; hd &= suv[:, 1] > .14; hands = (suv[:, 1] < .2) & (suv[:, 0] > .35) & (suv[:, 0] < .765); hands &= ~hd; arm = np.abs(sv[:, 0]) > .23 * c['height'] / 1.8; arm &= ~hands & ~hd & (sv[:, 1] > c['height'] * .5); leg = ~hd & ~hands & ~arm & (sv[:, 1] < c['height'] * .5); neck = ~(hd | hands | arm | leg); L = sv[:, 0] > 0
+    def labels(suv, sv, sw):      # 0 head, 1 hand, 2 arm, 3 leg, 4 neck; +5 on the right
+        hw = sw[:, [i for i, n_ in enumerate(NAMES) if n_[:2] in ('ha', 'th', 'ix', 'md', 'rg', 'pk') and n_[:5] not in ('hair1', 'hair2', 'hair3', 'thigh')]].sum(1) > .35; hd = (suv[:, 0] > .625) & (suv[:, 1] > .14); arm = (np.abs(sv[:, 0]) > .23 * c['height'] / 1.8) & (sv[:, 1] > c['height'] * .5); leg = sv[:, 1] < c['height'] * .5
+        l = np.where(hw, 1, np.where(hd, 0, np.where(arm, 2, np.where(leg, 3, 4)))); return np.where((sv[:, 0] <= 0) & (l > 0) & (l < 4), l + 5, l)
+    lab = labels(suv, sv, sw); tl = lab[st]; tl = np.where(tl[:, 1] == tl[:, 2], tl[:, 1], tl[:, 0]); key, inv_ = np.unique(np.stack([st.ravel(), np.repeat(tl, 3)], 1), axis=0, return_inverse=True)      # every triangle lies in exactly one chart
+    st = inv_.ravel().reshape(-1, 3); lab = key[:, 1]; k_ = key[:, 0]; si, suv, sv, sn, sw = si[k_], suv[k_], sv[k_], sn[k_], sw[k_]; hd, neck = lab == 0, lab == 4; hands, arm, leg = [(lab == i) | (lab == i + 5) for i in (1, 2, 3)]; L = lab < 5
     At = Atlas(SK); nuv = np.zeros_like(suv); X = 1124
-    def chart(m, x, y, w, h, pad=.004): a, b = suv[m].min(0) - pad, suv[m].max(0) + pad; k = At.rect(x, y, w, h, a[0], a[1], b[0], b[1]); nuv[m] = At.map(k, suv[m])
-    chart(hd, 0, 0, 1120, 2048); chart(hands & L, X, 0, 460, 470); chart(hands & ~L, X + 464, 0, 460, 470); chart(arm & L, X, 474, 460, 470); chart(arm & ~L, X + 464, 474, 460, 470); chart(leg & L, X, 948, 460, 420); chart(leg & ~L, X + 464, 948, 460, 420); chart(neck, X, 1372, 924, 370)
+    from scipy.sparse.csgraph import connected_components
+    ed_ = np.concatenate([st[:, [0, 1]], st[:, [1, 2]]]); cc = connected_components(sp.coo_matrix((np.ones(len(ed_)), (ed_[:, 0], ed_[:, 1])), (len(suv),) * 2), False)[1]; ids, cnt = np.unique(cc, return_counts=True); face = ids[np.argmax([((cc == i) & hd).sum() for i in ids])]; bx = {i: (suv[cc == i].min(0) - .004, suv[cc == i].max(0) + .004) for i in ids}
+    def put_(i, x, y, w, h): k = At.rect(x, y, w, h, bx[i][0][0], bx[i][0][1], bx[i][1][0], bx[i][1][1]); m = cc == i; nuv[m] = At.map(k, suv[m])
+    dens = {i: {0: .55, 1: 1.5, 2: 1., 3: .85, 4: .8}[int(lab[cc == i][0]) % 5] for i in ids}; rest = sorted([i for i in ids if i != face], key=lambda i: -(bx[i][1][1] - bx[i][0][1]) * dens[i])
+    def shelf(z_):
+        x = y = rh = 0; out = []
+        for i in rest:
+            w, h = [max(8, int(d_ * SK * dens[i] * z_)) for d_ in bx[i][1] - bx[i][0]]
+            if x + w > 924: x = 0; y += rh + 6; rh = 0
+            if w > 924 or y + h > 1740: return None
+            out.append((i, X + x, y, w, h)); x += w + 6; rh = max(rh, h)
+        return out
+    z_ = 4.
+    while shelf(z_) is None: z_ *= .97
+    put_(face, 0, 0, 1120, 2048)
+    for r_ in shelf(z_): put_(*r_)
+    print('  atlas', len(ids), 'islands, limb density', round(z_, 2), 'x source')
     ep = proxy('eyes_high-poly'); ei, et, eu = pmesh(ep); EV = fit(ep, v * 1.); EV = EV[ei]; E0 = At.rect(X, 1746, 300, 300, 0, 0, .54, .54)
     keepe = ~((eu[et][..., 0].min(1) > .85) & (eu[et][..., 1].max(1) < .14)); parts = []
     for sd, sg in (('L', 1), ('R', -1)):
@@ -175,19 +194,22 @@ def build(ci):
     for n, (V, N, U, Wt, Co, G) in meshes.items():
         uq = np.unique(np.concatenate(G)); rm = np.zeros(len(V), int); rm[uq] = np.arange(len(uq)); i4, w4 = top4(Wt[uq]); head['mesh'][n] = dict(nv=len(uq), pos=put(V[uq].astype('<f4')), nrm=put(N[uq].astype('<f4')), uv=put(U[uq].astype('<f4')), si=put(i4), sw=put(w4), col=put(np.clip(Co[uq], 0, 255).astype(np.uint8)), groups=[put(rm[g].astype('<u4')) for g in G])
     json.dump(head, open(f'{WORK}/c{ci}.json', 'w')); open(f'{WORK}/c{ci}.bin', 'wb').write(blob); print(c['name'], {n: (m[0].shape[0], [len(g) for g in m[5]]) for n, m in meshes.items()}, round(time.time() - t0, 1), 's')
-    bm_, mm_, _ = beard_mask(); hmk = np.concatenate([np.stack([bm_[si], mm_[si], np.zeros(len(si))], 1), np.zeros((len(SV) - len(si), 3))]); textures(c, At, H, HR, tex, raster_uv(SU, ST, hmk, SK)[0], shell); np.savez_compressed(f'{WORK}/prev{ci}.npz', SV=SV, ST=ST, SU=SU, SN=SN, KV=K[inv], KT=kt, KU=kuv, KN=Kn[inv], KP=part, HV=HV, HT=HT, HU=HU, HN=HN, SW=SW, KW=KW[inv], HW=HW)
+    bm_, mm_, _ = beard_mask(); hmk = np.concatenate([np.stack([bm_[si], mm_[si], np.zeros(len(si))], 1), np.zeros((len(SV) - len(si), 3))]); textures(c, At, H, HR, tex, raster_uv(SU, ST, hmk, SK)[0], shell, raster_uv(SU, ST, hmk, SK)[1]); np.savez_compressed(f'{WORK}/prev{ci}.npz', SV=SV, ST=ST, SU=SU, SN=SN, KV=K[inv], KT=kt, KU=kuv, KN=Kn[inv], KP=part, HV=HV, HT=HT, HU=HU, HN=HN, SW=SW, KW=KW[inv], HW=HW)
 def webp(fn, im, q):
     from PIL import Image; os.makedirs(os.path.dirname(fn), exist_ok=True); Image.fromarray(np.clip(im, 0, 255).astype(np.uint8)).save(fn, quality=q, method=6); return os.path.getsize(fn)
-def textures(c, At, H, HR, tex, hmask, shell=None):
+def textures(c, At, H, HR, tex, hmask, shell=None, used=None):
     src = cv2.imread(f"{ARA}/textures/skin_{c['skin']}.jpg").astype(np.float32)[..., ::-1]; bare = None
     eye = rgba(f"{ARA}/textures/eyes_{c['eye']}.png")[..., :3].astype(np.float32); hsv = cv2.cvtColor(eye / 255, cv2.COLOR_RGB2HSV); warm = (hsv[..., 0] < 40) & (hsv[..., 1] > .35); hsv[..., 1] *= .72; hsv[..., 0] = np.where(warm & (c['eye'] != 'lightblue'), 23, hsv[..., 0]); hsv[..., 1] = np.where(warm, hsv[..., 1] * .85, hsv[..., 1]); eye = cv2.cvtColor(hsv, cv2.COLOR_HSV2RGB) * 255 * (.86 if c['eye'] in ('lightblue',) else 1.12)
-    im = At.image([src] * 8 + [eye]) ; body = np.ones(im.shape[:2], bool); x, y, w, h = At.items[8][:4]; body[y:y + h, x:x + w] = False; tone = np.array(c['tone']); g = im.mean(-1, keepdims=True); a = im * tone; g2 = a.mean(-1, keepdims=True); a = g2 + (a - g2) * c.get('sat', 1.); im = np.where(body[..., None], a, im)
+    im = At.image([src] * (len(At.items) - 1) + [eye]); body = np.ones(im.shape[:2], bool); x, y, w, h = At.items[-1][:4]; body[y:y + h, x:x + w] = False; tone = np.array(c['tone']); g = im.mean(-1, keepdims=True); a = im * tone; g2 = a.mean(-1, keepdims=True); a = g2 + (a - g2) * c.get('sat', 1.); im = np.where(body[..., None], a, im)
     if c.get('stubble'):
         r_ = np.random.default_rng(9); fz = cv2.GaussianBlur(r_.normal(size=im.shape[:2]).astype(np.float32), (0, 0), 1.2) * 2.6; big = cv2.resize(r_.normal(size=(64, 64)).astype(np.float32), (SK, SK), interpolation=cv2.INTER_CUBIC); mk = np.maximum(hmask[..., 0], hmask[..., 1]); mk = cv2.GaussianBlur(mk, (0, 0), 5); mk = np.clip(mk * 1.25 + big * .10 * (mk > .02) - .08, 0, 1) * c['stubble'] * np.clip(.72 + fz * .30, 0, 1.25); hc = np.array(c['haircol']) ** .4545 * 255; im = im * (1 - np.clip(mk, 0, .95)[..., None]) + hc * np.clip(mk, 0, .95)[..., None]
     lum = im.mean(-1) / 255; r = np.random.default_rng(c['id']); pores = cv2.GaussianBlur(r.normal(size=lum.shape).astype(np.float32), (0, 0), 1.1) * 2.2; p2 = cv2.GaussianBlur(r.normal(size=lum.shape).astype(np.float32), (0, 0), 2.4) * 4; hp = lum - cv2.GaussianBlur(lum, (0, 0), 5); lo = cv2.GaussianBlur(lum, (0, 0), 3) - cv2.GaussianBlur(lum, (0, 0), 14)
     hgt = np.clip(hp, -.08, .08) * 5.5 + np.clip(lo, -.1, .1) * 3.0 + pores * .055 + p2 * .03; n = nmap(hgt, 2.6 if c['m'].get('age', 0) < .4 else 2.7); n[~body] = 0; sat = (im.max(-1) - im.min(-1)) / np.maximum(im.max(-1), 1)
     rough = .56 + pores * .03 - np.clip(-hp * 3, -.05, .1) + np.clip(lo * 1.2, -.08, .08); rough[~body] = .06; N = np.dstack([n * 127 + 128, rough * 255]); N = cv2.resize(N, (1024, 1024), interpolation=cv2.INTER_AREA)
-    im = im * (1 + pores[..., None] * .018 + p2[..., None] * .012) if True else im; a = webp(f"{OUT}/c{c['id']}_skin.webp", im, 88); b = webp(f"{OUT}/c{c['id']}_skin_n.webp", N, 82)
+    im = im * (1 + pores[..., None] * .018 + p2[..., None] * .012) if True else im; 
+    if used is not None:      # no background colour may bleed over the seams, not even in the small mip levels
+        u8 = cv2.erode(used.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0; im = dilate(im.astype(np.float32), u8, 24); hole = cv2.dilate(u8.astype(np.uint8), np.ones((3, 3), np.uint8), iterations=24) == 0; im[hole] = im[u8 & body].mean(0)
+    a = webp(f"{OUT}/c{c['id']}_skin.webp", im, 88); b = webp(f"{OUT}/c{c['id']}_skin_n.webp", N, 82)
     S = 1024; T = np.zeros((int(S * 4 / 3), S, 4), np.float32); th = T.shape[0]
     def paste(img, r, col=None):
         x0, y0, x1, y1 = int(r[0] * S), int((1 - r[3]) * th), int(r[2] * S), int((1 - r[1]) * th); q = cv2.resize(img.astype(np.float32), (x1 - x0, y1 - y0), interpolation=cv2.INTER_AREA); T[y0:y1, x0:x1] = q
