@@ -3,14 +3,16 @@ import * as THREE from 'three';
 export interface PlayerUniforms { uChi: { value: THREE.Vector4 }; uWob: { value: THREE.Vector4 }; uWob2: { value: THREE.Vector4 }; uNum: { value: THREE.Texture | null }; uNear: { value: number } }
 export const makeUniforms = (): PlayerUniforms => ({ uChi: { value: new THREE.Vector4() }, uWob: { value: new THREE.Vector4() }, uWob2: { value: new THREE.Vector4() }, uNum: { value: null }, uNear: { value: 0 } });
 const VPARS = `#include <common>\nattribute vec4 aux; varying vec4 vAux; uniform vec4 uWob; uniform vec4 uWob2;`;
-const FPARS = `#include <common>\nvarying vec4 vAux; uniform vec4 uChi;`;
+const FPARS = `#include <common>\nvarying vec4 vAux; uniform vec4 uChi; uniform float uNear;`;
 const AO = `{ float ao = vAux.r; reflectedLight.indirectDiffuse *= ao; reflectedLight.indirectSpecular *= ao * ao; reflectedLight.directDiffuse *= .55 + .45 * ao; }`;
 const chiRim = (k: string) => `totalEmissiveRadiance += uChi.rgb * uChi.a * ${k} * pow( 1. - saturate( dot( normalize( vNormal ) * ( gl_FrontFacing ? 1. : -1. ), normalize( vViewPosition ) ) ), 2.2 );`;
 /** RG = tangent normal, B = roughness */
+/** first person (uNear 1, upright 2): nothing of the own body right at the lens, and no torso cloth at eye height, wherever the camera ends up */
+const LENS = (kit: boolean) => `if ( uNear > .5 ) { if ( dot( vViewPosition, vViewPosition ) < .0144 ) discard; ${kit ? 'if ( uNear > 1.5 && vAux.a < .2 && vAux.b < .06 && dot( vViewPosition, viewMatrix[ 1 ].xyz ) < .13 ) discard;' : ''} }`;
 const NRM = (extra = '') => `{ vec3 nr = texture2D( normalMap, vNormalMapUv ).xyz; vec3 mapN = vec3( nr.xy * 2. - 1.0039, 0. ); mapN.xy *= normalScale; ${extra} mapN.z = sqrt( max( 1. - dot( mapN.xy, mapN.xy ), .05 ) ); normal = normalize( tbn * mapN ); }`;
 function patch(m: THREE.MeshStandardMaterial, u: PlayerUniforms, key: string, vs: [string, string][], fs: [string, string][]) {
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, u); let v = s.vertexShader.replace('#include <common>', VPARS).replace('#include <begin_vertex>', '#include <begin_vertex>\nvAux = aux;'), f = s.fragmentShader.replace('#include <common>', FPARS).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + chiRim(key === 'hair' ? '( vAux.b > .6 ? .06 : .3 )' : '1.')).replace('#include <aomap_fragment>', AO);
+    Object.assign(s.uniforms, u); let v = s.vertexShader.replace('#include <common>', VPARS).replace('#include <begin_vertex>', '#include <begin_vertex>\nvAux = aux;'), f = s.fragmentShader.replace('#include <common>', FPARS).replace('#include <map_fragment>', LENS(key === 'kit') + '\n#include <map_fragment>').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + chiRim(key === 'hair' ? '( vAux.b > .6 ? .06 : .3 )' : '1.')).replace('#include <aomap_fragment>', AO);
     for (const [a, b] of vs) v = v.replace(a, b); for (const [a, b] of fs) { if (!f.includes(a)) console.warn('#players: shader chunk missing', key, a); f = f.replace(a, b); }
     s.vertexShader = v; s.fragmentShader = f;
   };

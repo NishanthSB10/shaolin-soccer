@@ -63,3 +63,8 @@ Ten players, each 3 draws (skin + eyes, kit, hair) + 1 shadow-only draw per shad
 
 One player: LOD 0 about 20-24 k triangles (hair 4 k at most), LOD 1 about 7 k, LOD 2 about 2 k. `setQuality(q)` on `Players` changes the distances during a match.
 Controller: ~0.1 ms per frame for ten players (`bench.ts`, node, real bot match). Foot sliding at constant speed: median 0.01-0.3 m/s (`slide.ts`). Boot joint to ball centre at contact: 0.20 m = boot touching the ball (`feet.ts`).
+
+## First-person guarantees
+The body follows the camera that is really used (last frame's offset in the controller, the rest per draw in `view.ts`). On top, uniform `uNear` makes the shader drop the own body within 12 cm of the lens and, while
+upright, torso cloth less than 13 cm below eye height, so a camera pulled into the chest never shows the inside of the shirt. Check: `tools/shot.mjs ... --query "auto=1&cam=first&slot=3&q=low" tools/players/checks/lens.mjs`
+(the wind-up line is large because that moment uses GAME's outside camera). `Players.setQuality(q)` only changes two LOD distances: no allocation, no new programs.

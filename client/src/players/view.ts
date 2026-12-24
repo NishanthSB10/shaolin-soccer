@@ -45,7 +45,7 @@ export class PlayerView implements IPlayerView {
   private camNow = new THREE.Vector3(); private camP = 0;
   update(f: Frame) {
     const p = f.state.players[this.id]; if (!p) return; const m = this.motion; m.fp = this.fp; if (this.fp) { m.cam[0] = this.camNow.x; m.cam[1] = this.camNow.y; m.cam[2] = this.camNow.z; m.camPitch = this.camP; } else { m.cam.fill(0); this.camNow.set(0, 0, 0); m.camPitch = p.pitch; } m.update(p, f); this.root.position.set(m.px, m.py, m.pz); this.root.rotation.y = m.body;
-    const u = this.u; u.uChi.value.set(this.chiCol.r, this.chiCol.g, this.chiCol.b, m.chi * (1.1 + .35 * Math.sin(m.time * 21)) * (this.fp ? .35 : 1)); u.uWob.value.set(m.wobX, m.wobY, m.wobZ, 0); u.uWob2.value.set(m.time * 17, m.flap, m.flap * .5, m.flap);
+    const u = this.u, X = m.X; u.uNear.value = !this.fp ? 0 : X[B.neck * 3 + 1] - X[1] > .3 ? 2 : 1; u.uChi.value.set(this.chiCol.r, this.chiCol.g, this.chiCol.b, m.chi * (1.1 + .35 * Math.sin(m.time * 21)) * (this.fp ? .35 : 1)); u.uWob.value.set(m.wobX, m.wobY, m.wobZ, 0); u.uWob2.value.set(m.time * 17, m.flap, m.flap * .5, m.flap);
   }
   onEvent(e: SimEvent) { this.motion.onEvent(e); }
   setFirstPerson(on: boolean) { if (on === this.fp) return; this.fp = on; this.meshes[2].visible = !on; }
