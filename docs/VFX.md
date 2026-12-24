@@ -20,7 +20,7 @@ GPU objects are built once per engine and reused between matches. `preloadVfx()`
 ## How it stays cheap
 - The CPU writes one 28-float record per particle; drag, gravity, swirl, turbulence, bounces and flipbooks are evaluated in the vertex shader from `uTime`.
   `uTime` advances with `frame.simDt`, so slow-mo and pause need no code. A record with a birth time in the future is a delayed spawn.
-- Only changed ranges are uploaded. A pool whose last particle has died is hidden (0 calls). No allocation in `update`; events may create a few after-image meshes on a dodge.
+- Only changed ranges are uploaded. A pool whose last particle has died is hidden (0 calls). `update` allocates next to nothing (about 10 KB in 15 s of play); a dodge creates a few after-image meshes.
 - Lights never appear or disappear, only their intensity changes: no shader recompiles.
 - Soft edges against the ground are analytic (world height), so no depth texture is needed.
 - Blending is premultiplied: rgb already carries alpha, alpha 0 is additive. Output is linear HDR; the engine tone-maps. AgX pales bright colours: keep energy effects below about 2 to stay saturated.
@@ -29,6 +29,10 @@ GPU objects are built once per engine and reused between matches. `preloadVfx()`
 `act 'powerup'` (aura, implosion, light) -> `act 'power'` with `actVar 0` until contact -> `power` event (`release`) -> `ball.power` set (`carry`, every frame) -> `ball.power` back to none (`finish` + `burst`).
 `actVar 1` is the defensive version (`guard` at the event, `body` while it lasts). `shock` and `clash` are separate events.
 Effects around the ball grow up to 1.55x with camera distance (`big`) so that they read in the wide view, and are toned down when the local player is the source in first person (`mine`).
+
+## Weather
+`setWeather('clear' | 'rain' | 'petals' | 'embers')`, called by GAME per stadium (harbor = rain, temple = petals). Rain also swaps dust for splashes on kicks, steps and slides.
+No effect uses the engine's full-screen flash: it only decays on drawn frames.
 
 ## Workbench
 `/?vfxdev&fx=dragon&view=fp&stage=dragon` with `fx` from `LIST` in `dev.ts`, `view` = fp, keeper, wide, side, chase, `stage` = plain or dragon, `dark=1` (plain only), `weather=rain|petals|embers`, `hold=1` to wait for `__dbg.step(n)`.

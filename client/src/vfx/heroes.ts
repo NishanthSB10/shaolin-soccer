@@ -23,7 +23,7 @@ void main(){ float dc=distance(cameraPosition,vW); vec3 v=(cameraPosition-vW)/dc
   else if(vPart<3.5){ float e=vUv.y; float q=(1.-e)*1.05-(b.r*.6+a.b*.35)*(.25+e); h=sat(.40+q*.62); al=smoothstep(-.34,.02,q); }
   else { h=.74+.2*b.r; }
   /* inside of the mouth glows */ if(vPart<.5&&vL.z>.1&&abs(vL.x)<.12&&vL.y<-.06&&vL.y>-.45) h=max(h,.62*smoothstep(.13,.05,abs(vL.x)));
-  float er=a.r*.6+b.r*.4; float edge=er-mix(-.2,1.1,uDiss+tail*tail*.30*(1.-uDiss)); if(edge<0.) discard; h=max(h,smoothstep(.10,.0,edge)*.85); al*=mix(.93,.62,tail)*smoothstep(.35,1.6,dc)*smoothstep(-.02,.12,vW.y); if(al<.02) discard;
+  float er=a.r*.6+b.r*.4; float edge=er-mix(-.2,1.1,uDiss+tail*tail*.30*(1.-uDiss)); if(edge<0.) discard; h=max(h,smoothstep(.10,.0,edge)*.85); al*=mix(.93,.62,tail)*smoothstep(1.3,3.4,dc)*smoothstep(-.02,.12,vW.y); if(al<.02) discard;
   vec3 c=ramp(uCol,sat(h))*uGain*1.12+body; gl_FragColor=vec4(c*al,al*(.94-.45*h)); ${OUT} }` });
     this.mesh = new THREE.Mesh(geo, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 20; this.mesh.visible = false;
   }
