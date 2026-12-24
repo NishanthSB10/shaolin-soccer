@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { AWAY_LINEUP, CHARS, DEFAULT_LINEUP, DT, type CharId, type Difficulty, type Frame, type MatchSetup, type MatchState, type Phase, type PlayerInput, type SimEvent, type StadiumId, type Team } from '@ds/shared';
 import type { IApp, IMatchSession, INet, IPlayers, IStadium, Quality, Settings } from '../contracts';
-import { createAudio } from '../audio'; import * as Net from '../net'; import { Players } from '../players'; import { Engine } from '../render/Engine'; import { createHud, createMenu } from '../ui'; import { createStadium } from '../world';
+import { createAudio } from '../audio'; import * as Net from '../net'; import { Players } from '../players'; import { Engine } from '../render/Engine'; import { createHud, createMenu } from '../ui'; import { preloadVfx } from '../vfx'; import { createStadium } from '../world';
 import type { Action } from './bindings'; import { Input } from './Input'; import { MatchScene, type Host } from './MatchScene'; import { Overlay, gpuProblem, notice, toast } from './Overlay';
 import { BackgroundTicker, Pacer } from './pacing'; import { Perf } from './Perf'; import { Pose } from './pose'; import { loadSettings, storeSettings } from './settings'; import { Spring } from './spring'; import { Training, trainingSetup } from './Training';
 
@@ -41,7 +41,12 @@ export class App implements IApp {
     this.menu.show('home'); this.stadiumWant = (query.get('stadium') as StadiumId) || 'dragon';
     this.ready = this.useStadium(this.stadiumWant).then(() => undefined);
     requestAnimationFrame(this.loop);
-    if (query.has('auto')) void this.auto(); else void this.ready.then(async () => { if (this.state === 'menu') await this.players.load(); }).catch(e => console.error('[players.load]', e));
+    if (query.has('auto')) void this.auto(); else void this.preload();
+  }
+  /** While the menu is idle: one download after the other, each waiting for a quiet moment, so that the first match starts quickly and the menu stays smooth. */
+  private async preload() {
+    const quiet = () => new Promise<void>(r => (window.requestIdleCallback ? requestIdleCallback(() => r(), { timeout: 3000 }) : setTimeout(r, 300)));
+    try { await this.ready; for (const job of [() => this.players.load(), () => preloadVfx(this.engine.quality === 'low')]) { await quiet(); if (this.state !== 'menu') return; await job(); } } catch (e) { console.warn('[preload]', e); }      // the match start loads it again and reports errors
   }
   /** ?auto=1&stadium=&char=&team=&slot=&cam=&diff=&dur=&q=&train=1 : straight into a match (screenshots, tests). */
   private auto() {
