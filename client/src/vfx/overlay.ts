@@ -21,7 +21,7 @@ void main(){ float dc=distance(cameraPosition,vW); vec3 v=(cameraPosition-vW)/dc
   if(uMode<.5){ float h=sat(f*f*1.15*(.45+a.r*1.1)+pow(a.b,4.)*.35*f)*uK; c=ramp(uCol,h)*uGain*1.3; al=h*.4*nr; gl_FragColor=vec4(c*nr,al); }
   else if(uMode<1.5){ vec3 r=reflect(-v,n); float hz=smoothstep(-.15,.25,r.y); vec3 sky=mix(uAmbB*.35,uAmbT*1.5,hz)*(.65+.6*smoothstep(.45,.5,sin(r.y*9.+r.x*3.)*.5+.5)); vec3 h=normalize(uSun+v); vec3 metal=mix(vec3(.60,.52,.40),vec3(.95,.90,.80),f*f); c=metal*(sky*1.5+uSunC*(pow(max(dot(n,h),0.),60.)*1.6+max(dot(n,uSun),0.)*.10)); for(int i=0;i<3;i++){ vec3 l=uLP[i].xyz-vW; c+=metal*uLC[i]*pow(max(dot(n,normalize(normalize(l)+v)),0.),24.)*.10/(dot(l,l)+.6); }
     c+=ramp(uCol,sat(f*f*.6))*uGain*.8; float sweep=smoothstep(.0,.25,uK*1.3-abs(vW.y-.9)*.2-a.r*.25); al=sweep*.90*nr; gl_FragColor=vec4(c*al,al); }
-  else { float h=pow(f,1.4)*(.4+.9*a.r); al=uK*(.10+.8*h)*nr; c=(uCol*(.35+h*1.3))*uGain; gl_FragColor=vec4(c*al,al*.45); }
+  else { float h=pow(f,1.4)*(.4+.9*a.r); al=uK*(.26+.7*h)*nr; c=(uCol*(.40+h*1.2))*uGain; gl_FragColor=vec4(c*al,al*.45); }
   ${OUT} }`;
 const mk = () => new THREE.ShaderMaterial({ uniforms: shared({ uCol: { value: new THREE.Color() }, uK: { value: 0 }, uMode: { value: 0 }, uInfl: { value: .006 } }), vertexShader: VS, fragmentShader: FS, ...PREMUL, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
 /** a pose that stays: the matrices of somebody's skeleton, copied. No Bone objects involved, so it works with any skeleton class. */
