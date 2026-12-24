@@ -11,7 +11,7 @@ export default async ({ page, log }) => {
         const own = b.owner === me, want = own ? Math.atan2((p.team ? -34 : 34) - p.p[0], -p.p[2]) : Math.atan2(b.p[0] - p.p[0], b.p[2] - p.p[2]); let e = want - d.input.yaw; e = Math.atan2(Math.sin(e), Math.cos(e)); d.input.yaw += e * 0.12; d.setInput({ mx, mz, btn });
         if (i % 900 === 899) d.rig.toggle(me); const c0 = d.rig.cuts, t0 = performance.now(); d.scene.advance(dt); S.js.push(performance.now() - t0); S.sim.push(d.scene.lastSimMs); const q = d.rig.pose.p; S.n++; S.cine[d.rig.activeCine] = (S.cine[d.rig.activeCine] || 0) + 1; if (S.js.length > 4000) { S.js.splice(0, 2000); S.sim.splice(0, 2000); }
         if (!(Number.isFinite(q.x + q.y + q.z + d.cam.fov) && p.p.every(Number.isFinite) && b.p.every(Number.isFinite))) S.bad++; S.maxY = Math.max(S.maxY, q.y); S.minY = Math.min(S.minY, q.y); if (Math.abs(q.x) > 37 || Math.abs(q.z) > 36) S.out++; S.acts[p.act] = (S.acts[p.act] || 0) + 1;
-        v.copy(q).sub(lp).divideScalar(dt); lp.copy(q); if (d.rig.cuts !== c0) have = 0; if (have > 2 && d.rig.wideT % 1 === 0 && d.rig.activeCine === 'none') { const j = dv.copy(v).sub(lv).length(); if (j > 6) { S.jerk++; if (!S.wj || j > S.wj) { S.wj = j; S.worst = `${j.toFixed(1)} m/s ${d.rig.mode} ${p.act} ${s.phase} min${m} f${i}`; } } } lv.copy(v); have++;
+        v.copy(q).sub(lp).divideScalar(dt); lp.copy(q); if (d.rig.cuts !== c0) have = 0; if (have > 2 && !d.rig.switching && d.rig.activeCine === 'none') { const j = dv.copy(v).sub(lv).length(); if (j > 6) { S.jerk++; if (!S.wj || j > S.wj) { S.wj = j; S.worst = `${j.toFixed(1)} m/s ${d.rig.mode} ${p.act} ${s.phase} min${m} f${i}`; } } } lv.copy(v); have++;
       } }, m);
     log('minute', m + 1, 'heap MB', await heap());
   }
