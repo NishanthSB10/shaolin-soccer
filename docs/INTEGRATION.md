@@ -32,4 +32,4 @@ Set `hud.drawsCursor` / `hud.drawsPrompts` to true to replace GAME's fallback wi
 
 ## Cross-area bugs
 - **UI** `client/src/ui/hud.css`: in first person the chi ring and stamina bar sit bottom-centre and cover the ball at your feet while dribbling (screenshot any `auto=1` match while running with the ball). In the wide view they already move to the bottom-right: please do the same in first person.
-- **STADIUM** scoreboards (both stadiums): "CRIMSON CRANES" is cut off to "CRIMSON CRA"; Dragon Arena shows Jade Tigers on red and Crimson Cranes on blue. Use `TEAMS[i].primary` and fit the text.
+- **VFX** one texture leaks per match in which a power is used (7 matches in a row: 58, 59, 60 ... 64 textures after leaving; geometries and programs are flat). Most likely `client/src/vfx/overlay.ts:50`: the `Frozen` skeleton's bone texture is not disposed in `reset()`. Check with `client/src/game/test/leak.mjs`.
