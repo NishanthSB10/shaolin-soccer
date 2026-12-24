@@ -28,6 +28,7 @@ export class App implements IApp {
     this.net = new Net.NetClient(import.meta.env.DEV ? query.get('server') : null);
     this.hud = createHud(root); this.menu = createMenu(root, this);
     const self = this; this.hostRef = { engine: this.engine, input: this.input, hud: this.hud, audio: this.audio, players: this.players, overlay: this.overlay, perf: this.perf, get settings() { return self.settings; }, onEnd: s => this.matchOver(s) };
+    this.engine.onQuality(q => this.players.setQuality?.(q));
     this.apply(); const q = query.get('q') as Quality | null; if (q) this.engine.setQuality(q);
     this.input.onAction = (a, down) => this.action(a, down); this.input.onRelease = () => this.pause(); this.input.onWheel = d => this.scene?.rig.wheel(d);
     const gesture = () => { this.audio.init(); this.audio.setVolumes(this.settings.vol); this.audio.music(this.state === 'match' ? 'match' : 'menu'); removeEventListener('pointerdown', gesture, true); removeEventListener('keydown', gesture, true); };

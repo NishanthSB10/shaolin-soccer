@@ -47,6 +47,7 @@ export interface IPlayerView {
 export interface IPlayers {
   load(onProgress?: (k: number) => void): Promise<void>;
   create(setup: MatchSetup, scene: THREE.Scene, quality: Quality): IPlayerView[];
+  setQuality?(q: Quality): void;                        // GAME calls it when the engine changes quality during a match
   /** detail distances; call when the quality changes during a match */ setQuality?(q: Quality): void;
   /** hero turntable for the character-select screen, rendered into the engine's scene or its own */
   showcase(char: CharId, team: Team): { object: THREE.Object3D; update(dt: number): void; play(clip: 'idle' | 'power' | 'celebrate'): void; dispose(): void };
