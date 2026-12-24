@@ -45,7 +45,7 @@ export class App implements IApp {
   }
   /** While the menu is idle: one download after the other, each waiting for a quiet moment, so that the first match starts quickly and the menu stays smooth. */
   private async preload() {
-    const quiet = () => new Promise<void>(r => (window.requestIdleCallback ? requestIdleCallback(() => r(), { timeout: 3000 }) : setTimeout(r, 300)));
+    const quiet = () => new Promise<void>(r => ('requestIdleCallback' in window ? requestIdleCallback(() => r(), { timeout: 3000 }) : setTimeout(r, 300)));
     try { await this.ready; for (const job of [() => this.players.load(), () => preloadVfx(this.engine.quality === 'low')]) { await quiet(); if (this.state !== 'menu') return; await job(); } } catch (e) { console.warn('[preload]', e); }      // the match start loads it again and reports errors
   }
   /** ?auto=1&stadium=&char=&team=&slot=&cam=&diff=&dur=&q=&train=1 : straight into a match (screenshots, tests). */
