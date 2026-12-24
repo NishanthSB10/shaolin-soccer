@@ -134,7 +134,7 @@ export interface Frame {
 }
 
 export type StadiumId = 'dragon' | 'temple' | 'harbor';
-export type CamMode = 'first' | 'wide';
+export type CamMode = 'first' | 'third' | 'wide';
 export type Difficulty = 0 | 1 | 2;
 
 export interface SlotSetup { char: CharId; name: string; bot: boolean }

@@ -20,13 +20,13 @@ export class Training {
   private lessons(): Lesson[] {
     const set = this.set, char = this.char, easy = isSimple(set), self = easy && (set.autoSprint ?? true), k = (a: Action) => keyLabel(boundTo(set.keys, a)), kick = (e: SimEvent, ...kinds: string[]) => e.t === 'kick' && e.who === ME && kinds.includes(e.kind), C = CHARS[char];
     return [
-      { title: 'Move', text: `${k('forward')} ${k('left')} ${k('back')} ${k('right')} to run, mouse to look around.`, watch: (t, p, _s, dt) => (t.dist += Math.hypot(p.v[0], p.v[2]) * dt) > 9 },
+      { title: 'Move', text: `${k('forward')} ${k('left')} ${k('back')} ${k('right')} to run. The mouse looks around.`, watch: (t, p, _s, dt) => (t.dist += Math.hypot(p.v[0], p.v[2]) * dt) > 9 },
       { title: 'Sprint', text: self ? `You sprint by yourself until you have the ball. With it, hold ${k('sprint')}.` : `Hold ${k('sprint')} while running.`, watch: (t, p, _s, dt) => (t.dist += Math.hypot(p.v[0], p.v[2]) > 6.6 ? dt : 0) > (self ? 2.5 : 1) },
       { title: 'Dribble', text: 'Run into the ball: it stays at your feet. Sprinting pushes it further ahead.', watch: (t, p, s, dt) => (t.dist += s.ball.lastTouch === ME && Math.hypot(s.ball.p[0] - p.p[0], s.ball.p[2] - p.p[2]) < 2 ? Math.hypot(p.v[0], p.v[2]) * dt : 0) > 9 },
-      { title: 'Shoot', text: `Hold ${k('shoot')} to charge, aim, release. ${k('reset')} brings the ball back.`, hit: e => kick(e, 'shot') },
-      { title: 'Beat the keeper', text: 'Aim for a corner. A longer hold hits harder but climbs more.', hit: e => e.t === 'goal' && e.team === 0 },
+      { title: 'Shoot', text: `Hold ${k('shoot')} to charge, release to shoot. ${k('reset')} brings the ball back.`, hit: e => kick(e, 'shot') },
+      { title: 'Beat the keeper', text: 'Pick a corner with the direction keys or the mouse. A longer hold hits harder but climbs more.', hit: e => e.t === 'goal' && e.team === 0 },
       { title: 'Bend it', text: `Swipe the mouse sideways while you release ${k('shoot')}.`, hit: e => kick(e, 'shot', 'volley') && Math.abs(this.curl) > 0.3 },
-      { title: 'Pass', text: `Look at your team-mate and tap ${k('pass')}.`, hit: e => kick(e, 'pass') },
+      { title: 'Pass', text: `Face your team-mate and tap ${k('pass')}.`, hit: e => kick(e, 'pass') },
       { title: 'Lob', text: easy ? `Hold ${k('pass')} instead of tapping it: the ball goes over everyone.` : `${k('lob')} or ${k('lob2')} chips the ball over everyone.`, hit: e => kick(e, 'lob') },
       { title: 'Wind step', text: `Jump with ${k('jump')}, then press it again in the air.`, hit: e => e.t === 'jump' && e.who === ME && e.wind },
       { title: 'Volley', text: `Hit ${k('shoot')} while the ball is in the air. ${k('reset')} tosses another one.`, setup: 'toss', hit: e => kick(e, 'volley', 'bicycle', 'header') },
@@ -34,7 +34,7 @@ export class Training {
       { title: 'Dodge', text: `${easy ? `With the ball, ${k('tackle')}` : k('skill')} spins you past a tackle. Nobody can touch you for a moment.`, hit: e => e.t === 'dodge' && e.who === ME },
       { title: C.powerName, text: `Your chi is full. Take the ball and hold ${k('power')}. ${C.powerDesc}`, hit: e => e.t === 'power' && e.who === ME },
       { title: 'Run on the wall', text: `Sprint at the edge of the pitch and jump into the barrier.`, watch: (_t, p) => p.wall > 0 },
-      { title: 'Wide camera', text: `${k('camera')} switches the view. Hold ${k('focus')} in first person to keep your eyes on the ball.`, watch: t => t.switchedCam },
+      { title: 'Three views', text: `${k('camera')} switches between behind your player, the side-line and your own eyes.`, watch: t => t.switchedCam },
     ];
   }
   private show() {

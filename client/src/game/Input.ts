@@ -1,11 +1,11 @@
 /** Mouse, keyboard and gamepad. Look is applied the moment events arrive (same frame); buttons pass through an edge queue so that a tap shorter than a tick is never lost. */
-import { BTN, type PlayerInput } from '@ds/shared';
+import { BTN, type CamMode, type PlayerInput } from '@ds/shared';
 import type { Settings } from '../contracts';
 import { ACTIONS, boundTo, type Action } from './bindings';
 import { clamp, wrap } from './spring';
 
 const ID = {} as Record<Action, number>; ACTIONS.forEach((a, i) => { ID[a.id] = i; });
-const N = ACTIONS.length, SIM: [number, number][] = [[ID.shoot, BTN.SHOOT], [ID.pass, BTN.PASS], [ID.lob, BTN.LOB], [ID.lob2, BTN.LOB], [ID.jump, BTN.JUMP], [ID.tackle, BTN.TACKLE], [ID.skill, BTN.SKILL], [ID.power, BTN.POWER], [ID.sprint, BTN.SPRINT]];
+const N = ACTIONS.length, SIM: [number, number][] = [[ID.shoot, BTN.SHOOT], [ID.shoot2, BTN.SHOOT], [ID.pass, BTN.PASS], [ID.pass2, BTN.PASS], [ID.tackle2, BTN.TACKLE], [ID.lob, BTN.LOB], [ID.lob2, BTN.LOB], [ID.jump, BTN.JUMP], [ID.tackle, BTN.TACKLE], [ID.skill, BTN.SKILL], [ID.power, BTN.POWER], [ID.sprint, BTN.SPRINT]];
 export const PITCH_MAX = 1.45;
 const LOOK = 0.0022;                                              // radians per mouse count at sensitivity 1
 // standard gamepad mapping -> action
@@ -13,10 +13,12 @@ const PAD: [number, Action][] = [[7, 'shoot'], [5, 'pass'], [4, 'switch'], [11, 
 
 export class Input {
   yaw = 0; pitch = 0;
-  /** wide camera: virtual cursor in NDC */
-  curX = 0; curY = 0; wide = false;
-  /** wide camera: aim angles and camera yaw, provided by the camera rig every frame */
-  aimYaw = 0; aimPitch = 0; camYaw = 0;
+  /** first person: yaw / pitch are your eyes. Otherwise they are the body's (game/Steer.ts), the stick is relative to camYaw, and the mouse turns the third-person camera, or moves the aim while `aiming`. */
+  view: CamMode = 'first'; camYaw = 0; camPitch = 0; aiming = false;
+  /** mouse / right stick movement for the aim since the last tick: right, up */
+  readonly nudge: [number, number] = [0, 0];
+  /** the spot in the goal a shot is aimed at (world), while `aiming` */
+  spot: readonly [number, number, number] = [0, 0, 0];
   device: 'mouse' | 'pad' = 'mouse';
   locked = false; lookDx = 0; lookDy = 0;                         // look applied since the last endFrame (radians)
   onAction: (a: Action, down: boolean) => void = () => {};
@@ -29,7 +31,7 @@ export class Input {
   private codes = new Set<string>(); private padWas = new Uint8Array(20);
   private sprintOn = false; private noLock = false; private wantLock = false; private lockSeen = false; private clicks = 0; private skipMoves = 0; private lastMag = 0;
   private swT = new Float64Array(64); private swX = new Float32Array(64); private swI = 0; private curlHold = 0; private curlVal = 0;
-  private padMx = 0; private padMz = 0; private padRamp = 0; private padAim = false; private aimPadYaw = 0; private ac = new AbortController(); private lockTimer = 0;
+  private padMx = 0; private padMz = 0; private padRamp = 0; private ac = new AbortController(); private lockTimer = 0;
 
   constructor(private canvas: HTMLCanvasElement, private settings: () => Settings) {
     this.rebind(); const o = { signal: this.ac.signal }, on = <K extends keyof WindowEventMap>(t: K, f: (e: WindowEventMap[K]) => void, extra?: object) => addEventListener(t, f, { ...o, ...extra });
@@ -92,10 +94,16 @@ export class Input {
     if (mag > 500 && this.lastMag < mag * 0.08) { this.lastMag = mag * 0.5; return; }
     this.lastMag = mag; if (mag) this.device = 'mouse';
     const s = this.settings(), k = LOOK * s.sens;
-    if (this.wide) { this.curX = clamp(this.curX + dx * 2 * s.sens / innerWidth, -0.98, 0.98); this.curY = clamp(this.curY - dy * 2 * s.sens / innerHeight, -0.98, 0.98); this.swipe(e.timeStamp, dx * k); return; }
     this.look(-dx * k, (s.invertY ? dy : -dy) * k); this.swipe(e.timeStamp, dx * k);
   }
-  look(dyaw: number, dpitch: number) { this.yaw = wrap(this.yaw + dyaw); const p = this.pitch; this.pitch = clamp(p + dpitch, -PITCH_MAX, PITCH_MAX); this.lookDx += dyaw; this.lookDy += this.pitch - p; }
+  look(dyaw: number, dpitch: number) {
+    if (this.view !== 'first') {
+      if (this.aiming) { this.nudge[0] -= dyaw; this.nudge[1] += dpitch; }
+      else if (this.view === 'third') { this.camYaw = wrap(this.camYaw + dyaw); this.camPitch = clamp(this.camPitch + dpitch, -0.55, 0.5); this.lookDx += dyaw; this.lookDy += dpitch; }
+      return;
+    }
+    this.yaw = wrap(this.yaw + dyaw); const p = this.pitch; this.pitch = clamp(p + dpitch, -PITCH_MAX, PITCH_MAX); this.lookDx += dyaw; this.lookDy += this.pitch - p;
+  }
   endFrame() { this.lookDx = this.lookDy = 0; }
 
   // ---------------------------------------------------------------- curl: how fast you swipe while the shot leaves
@@ -107,17 +115,18 @@ export class Input {
 
   // ---------------------------------------------------------------- buttons
   private down(i: number) { if (this.held[i]++ === 0) { this.edge(i); if (i === ID.sprint && this.settings().toggleSprint) this.sprintOn = !this.sprintOn; this.onAction(ACTIONS[i].id, true); } }
-  private up(i: number) { if (this.held[i] && --this.held[i] === 0) { this.edge(i); if (i === ID.shoot || i === ID.power) { this.curlVal = this.curlNow(); this.curlHold = 3; } this.onAction(ACTIONS[i].id, false); } }
+  private up(i: number) { if (this.held[i] && --this.held[i] === 0) { this.edge(i); if (i === ID.shoot || i === ID.shoot2 || i === ID.power) { this.curlVal = this.curlNow(); this.curlHold = 3; } this.onAction(ACTIONS[i].id, false); } }
   private edge(i: number) { this.queued[i] = this.queued[i] >= 6 ? 5 : this.queued[i] + 1; }
   press(code: string) { if (this.codes.has(code)) return; const l = this.map.get(code); if (!l) return; this.codes.add(code); for (const i of l) this.down(i); }
   release(code: string) { if (!this.codes.delete(code)) return; const l = this.map.get(code); if (l) for (const i of l) this.up(i); }
   pulse(code: string) { const l = this.map.get(code); if (l) for (const i of l) { this.down(i); this.up(i); } }
+  get shooting() { return this.held[ID.shoot] > 0 || this.held[ID.shoot2] > 0; }
   isDown(a: Action) { return this.held[ID[a]] > 0; }
   get focus() { return this.held[ID.focus] > 0 || this.held[ID.focus2] > 0; }
   get pending() { let n = 0; for (let i = 0; i < N; i++) n += this.queued[i]; return n; }
   releaseAll() {
     this.codes.clear(); for (let i = 0; i < N; i++) if (this.held[i]) { this.held[i] = 0; this.onAction(ACTIONS[i].id, false); }
-    this.queued.fill(0); this.tick.fill(0); this.padWas.fill(0); this.sprintOn = false; this.padMx = this.padMz = 0; this.curlHold = 0;
+    this.queued.fill(0); this.tick.fill(0); this.padWas.fill(0); this.sprintOn = false; this.padMx = this.padMz = 0; this.curlHold = 0; this.nudge[0] = this.nudge[1] = 0;
   }
 
   // ---------------------------------------------------------------- gamepad, once per frame
@@ -141,11 +150,10 @@ export class Input {
     if (lm > 0.16) { const k = clamp((lm - 0.16) / 0.76, 0, 1) / lm; this.padMx = lx * k; this.padMz = -ly * k; this.device = 'pad'; } else this.padMx = this.padMz = 0;
     if (rm > 0.12) {
       this.device = 'pad'; const r = clamp((rm - 0.12) / 0.83, 0, 1), s = this.settings(), sens = s.padSens ?? 1;
-      if (this.wide) { this.padAim = true; this.aimPadYaw = Math.atan2(rx, -ry); return; }
       this.padRamp = r > 0.95 ? Math.min(1, this.padRamp + dt / 0.35) : Math.max(0, this.padRamp - dt / 0.12);
       const c = (0.35 * r + 0.65 * r * r * r) / rm, da = -rx * c * (3.4 + 2.2 * this.padRamp) * sens * dt;
       this.look(da, (s.padInvertY ? ry : -ry) * c * 2.1 * sens * dt); this.swipe(performance.now(), -da * 0.8);
-    } else { this.padRamp = 0; this.padAim = false; }
+    } else this.padRamp = 0;
   }
 
   /** One 60 Hz input. Consumes at most one edge per button, so press + release inside a single tick still reaches the sim as a tap. */
@@ -156,12 +164,6 @@ export class Input {
     const k = this.held; let mx = (k[ID.right] ? 1 : 0) - (k[ID.left] ? 1 : 0), mz = (k[ID.forward] ? 1 : 0) - (k[ID.back] ? 1 : 0);
     if (mx && mz) { mx *= Math.SQRT1_2; mz *= Math.SQRT1_2; } if (!mx && !mz) { mx = this.padMx; mz = this.padMz; }
     if (this.settings().toggleSprint) { if (!mx && !mz) this.sprintOn = false; btn = (btn & ~BTN.SPRINT) | (this.sprintOn ? BTN.SPRINT : 0); }
-    if (this.wide) {                                                                                 // screen-relative movement, aim at the cursor
-      const cy = this.camYaw, wx = Math.sin(cy) * mz - Math.cos(cy) * mx, wz = Math.cos(cy) * mz + Math.sin(cy) * mx;
-      if (this.device === 'pad') { if (this.padAim) this.yaw = wrap(cy - this.aimPadYaw); else if (mx || mz) this.yaw = Math.atan2(wx, wz); this.pitch = -0.02; }
-      else { this.yaw = this.aimYaw; this.pitch = this.aimPitch; }
-      const s = Math.sin(this.yaw), c = Math.cos(this.yaw); mz = wx * s + wz * c; mx = -wx * c + wz * s;
-    }
     let curl = 0; if (this.curlHold > 0) { this.curlHold--; curl = this.curlVal; } else if (btn & (BTN.SHOOT | BTN.POWER)) curl = this.curlNow();
     out.mx = mx; out.mz = mz; out.yaw = this.yaw; out.pitch = this.pitch; out.btn = btn; out.curl = curl; return out;
   }

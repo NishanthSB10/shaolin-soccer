@@ -1,14 +1,16 @@
 /** Every in-match camera: first person, wide broadcast, and the short cinematic moments. Runs once per rendered frame on interpolated state. */
 import * as THREE from 'three';
-import { EYE_H, FLOW, GOAL_DEPTH, GOAL_H, GOAL_HALF_W, HALF_L, HALF_W, type CamMode, type Frame, type SimEvent } from '@ds/shared';
+import { FLOW, GOAL_DEPTH, GOAL_H, GOAL_HALF_W, HALF_L, HALF_W, type CamMode, type Frame, type MatchState, type SimEvent } from '@ds/shared';
 import type { IEngine, IPlayerView, Settings } from '../contracts';
 import type { Input } from './Input';
 import { Pose, vfov } from './pose';
 import { Bounce, Spring, Spring3, clamp, mix, smooth, wrap } from './spring';
 
-const WIDE_YAW = Math.PI, SWITCH = 0.7;                           // the broadcast camera sits on the +Z side and looks to -Z
+const WIDE_YAW = Math.PI, SWITCH = 0.7, SWITCH3 = 0.5;                           // the broadcast camera sits on the +Z side and looks to -Z
 type Cine = 'none' | 'intro' | 'power' | 'fall' | 'goal' | 'end';
 
+/** clamp to -m..m that starts to give way a little before the limit: no jolt */
+const soft = (x: number, m: number) => { const a = Math.abs(x), s = 0.45; return Math.sign(x) * (a < m - 4 ? a : a - s * Math.log1p(Math.exp((a - m) / s))); };
 export class CameraRig {
   mode: CamMode = 'first';
   /** crosshair / cursor position in NDC for the HUD */
@@ -24,17 +26,17 @@ export class CameraRig {
   cuts = 0;
 
   private fp = new Pose(); private wd = new Pose(); private ci = new Pose(); private out = new Pose(); private raw = new Pose();
-  private wideT = 0;                                              // 0 first .. 1 wide (linear time)
+  private wideT = 0; private thirdT = 0; private td = new Pose(); private way3 = { d: NaN };   // 0 first .. 1 third, 0 .. 1 wide (linear time)
   private fpYaw = 0; private fpPitch = 0;
   private off = new Spring3(7); private offY = 7; private bobPhase = 0; private bobAmp = new Spring(0, 7);
-  private roll = new Spring(0, 8); private fov = new Spring(0, 6); private zoomS = new Spring(1, 6); private zoomA = new Spring(1, 6);
+  private roll = new Spring(0, 8); private fov = new Spring(0, 6); private zoomS = new Spring(1, 6); private zoomA = new Spring(1, 6); private ahead = 0;
   private dip = new Bounce(17, 0.75); private inX = new Bounce(24, 0.9); private inZ = new Bounce(24, 0.9); private bvx = 0; private bvy = 0; private bvz = 0; private lastY = 0; private pushX = new Spring(0, 22); private pushZ = new Spring(0, 22); private sweep = 0; private nod = new Bounce(20, 0.55); private tilt = new Bounce(13, 0.45); private punch = new Bounce(14, 0.6);
   private drib = new Spring(0, 5.5); private dribHold = 0; private lookIdle = 0;
   private fy = new Spring(0, 11); private fp2 = new Spring(0, 8); private focusK = new Spring(0, 14); private focusOn = false;
-  private aimAt = new Spring3(9); private focus = new Spring3(6.5); private wideInit = false;
+  private aimAt = new Spring3(11); private focus = new Spring3(10); private wideInit = false;
   private kind: Cine = 'none'; private cineT = 0; private cineW = 0; private cineGoal = 0; private who = -1; private skipped = false; private side = 1; private wS = new Spring(0); private wayW = { d: NaN }; private wayC = { d: NaN }; private wayI = { d: NaN }; private wayP = { d: NaN }; private orbit = 0; private az = 0;
   private lastX = 0; private lastZ = 0; private fresh = true;
-  private eye = new THREE.Vector3(); private tmp = new THREE.Vector3(); private ray = new THREE.Vector3(); private e = new THREE.Euler();
+  private eye = new THREE.Vector3(); private tmp = new THREE.Vector3(); private e = new THREE.Euler();
 
   private gFrom = new Pose(); private gTo = new Pose(); private gT = 1; private gDur = 0; private wayG = { d: NaN };
   constructor(private engine: IEngine, private input: Input, private settings: () => Settings) {}
@@ -43,17 +45,16 @@ export class CameraRig {
   handover(from: number) { this.gFrom.copy(this.raw); this.gT = 0; this.gDur = 0; this.wayG.d = NaN; this.leaving = from; this.leavingHidden = this.headHidden; this.fresh = true; this.drib.set(0); this.dribHold = 0; if (this.kind === 'fall' || this.kind === 'power') this.kind = 'none'; }
 
   /** Call when a match starts. */
-  reset(mode: CamMode, me: number) { this.mode = me < 0 ? 'wide' : mode; this.wideT = this.mode === 'wide' ? 1 : 0; this.input.wide = this.mode === 'wide'; this.fresh = true; this.gT = 1; this.leaving = -1; this.wideInit = false; this.kind = 'none'; this.cineW = 0; this.skipped = false; }
+  reset(mode: CamMode, me: number) { this.mode = me < 0 ? 'wide' : mode; this.snap(); this.input.view = this.mode; this.input.camPitch = 0; this.turned = false; this.fresh = true; this.gT = 1; this.leaving = -1; this.wideInit = false; this.kind = 'none'; this.cineW = 0; this.skipped = false; }
   setMode(m: CamMode, me: number) {
-    if (me < 0) m = 'wide'; if (m === this.mode) return; this.mode = m; const inp = this.input;
-    if (m === 'first') { inp.wide = false; inp.yaw = this.fpYaw = this.wideT >= 1 ? inp.yaw : this.fpYaw; inp.pitch = this.fpPitch = 0; }
-    else {                                                        // start the cursor where the player was looking
-      inp.wide = true; const w = this.wd; this.cursorTo(this.lastX + Math.sin(inp.yaw) * 11, this.lastZ + Math.cos(inp.yaw) * 11, w);
-    }
+    if (me < 0) m = 'wide'; if (m === this.mode) return; const was = this.mode, inp = this.input; this.mode = inp.view = m; inp.aiming = false;
+    if (m === 'first') { inp.yaw = this.fpYaw = was === 'third' ? inp.camYaw : inp.yaw; inp.pitch = this.fpPitch = 0; }
+    else if (m === 'third') { inp.camYaw = inp.yaw; inp.camPitch = 0; if (was === 'wide') { this.turned = false; } else this.lookIdle = 9; }
   }
-  toggle(me: number) { this.setMode(this.mode === 'first' ? 'wide' : 'first', me); }
+  /** first -> third -> wide -> first */
+  toggle(me: number) { this.setMode(this.mode === 'first' ? 'third' : this.mode === 'third' ? 'wide' : 'first', me); }
   /** finish a running camera change at once (tests) */
-  snap() { this.wideT = this.mode === 'wide' ? 1 : 0; }
+  snap() { this.wideT = this.mode === 'wide' ? 1 : 0; if (this.mode !== 'wide') this.thirdT = this.mode === 'third' ? 1 : 0; }
   skip() { if (this.kind === 'goal' || this.kind === 'intro' || this.kind === 'end') this.skipped = true; }
   wheel(dir: number) { if (this.mode === 'wide') this.zoom = clamp(this.zoom + dir * 0.08, 0.6, 1.35); }
 
@@ -81,8 +82,8 @@ export class CameraRig {
 
   /** Holding the focus key turns the look towards the ball (or the goal while you have it) without taking the mouse away. */
   private ballFocus(f: Frame, dt: number) {
-    const inp = this.input, on = inp.focus && !inp.wide && this.kind !== 'goal' && this.kind !== 'end';
-    this.lookIdle = Math.abs(inp.lookDx) + Math.abs(inp.lookDy) > 1e-5 ? 0 : this.lookIdle + dt;
+    const inp = this.input, on = inp.focus && this.mode === 'first' && this.kind !== 'goal' && this.kind !== 'end';
+    this.lookIdle = Math.abs(inp.lookDx) + Math.abs(inp.lookDy) > 1e-5 ? 0 : Math.min(9, this.lookIdle + dt);
     if (!on) { this.focusOn = false; this.focusK.set(0); return; }
     const s = f.state, me = s.players[f.me], own = s.ball.owner === f.me, b = s.ball.p, e = this.eye;
     const tx = own ? (me.team ? -HALF_L : HALF_L) : b[0], ty = own ? GOAL_H * 0.4 : b[1], tz = own ? 0 : b[2], dx = tx - e.x, dy = ty - e.y, dz = tz - e.z, h = Math.hypot(dx, dz);
@@ -101,7 +102,7 @@ export class CameraRig {
     if (me) {
       const dx = me.p[0] - this.lastX, dz = me.p[2] - this.lastZ, tele = dx * dx + dz * dz > 4;
       views[f.me].eye(this.eye); const ox = this.eye.x - me.p[0], oy = this.eye.y - me.p[1], oz = this.eye.z - me.p[2];
-      if (this.fresh || tele) { this.bvx = me.v[0]; this.bvy = me.v[1]; this.bvz = me.v[2]; this.dip.x = this.dip.v = this.inX.x = this.inX.v = this.inZ.x = this.inZ.v = 0; this.off.set(ox, oy, oz); this.fpYaw = inp.yaw; this.fpPitch = inp.pitch; if (tele && !this.fresh) this.cuts++; }
+      if (this.fresh || tele) { this.bvx = me.v[0]; this.bvy = me.v[1]; this.bvz = me.v[2]; this.dip.x = this.dip.v = this.inX.x = this.inX.v = this.inZ.x = this.inZ.v = 0; this.off.set(ox, oy, oz); this.fpYaw = inp.yaw; this.fpPitch = inp.pitch; if (tele && !this.fresh) { this.cuts++; this.turned = false; } }
       // inertia: the head keeps the speed it had and catches up with the body over ~0.1 s, so landings, tackles and 60 Hz velocity steps never jolt the view
       else if (dt > 1e-5) {
         const vx = dx / dt, vy = (me.p[1] - this.lastY) / dt, vz = dz / dt; this.inX.v -= vx - this.bvx; this.inZ.v -= vz - this.bvz; this.dip.v -= (vy - this.bvy) * (vy > 1 && vy > this.bvy ? 0.5 : 1); this.bvx = vx; this.bvy = vy; this.bvz = vz;
@@ -110,16 +111,18 @@ export class CameraRig {
       this.ballFocus(f, dt);
       this.first(f, dt, ox, oy, oz, base, S);
     }
+    if (me) this.third(f, dt, base);
     this.wide(f, dt, me !== null);
     this.fresh = false;
 
     // ------------------------------------------------ first <-> wide
     const target = this.mode === 'wide' ? 1 : 0; this.wideT = target > this.wideT ? Math.min(1, this.wideT + dt / SWITCH) : Math.max(0, this.wideT - dt / SWITCH);
     const w = this.wideT * this.wideT * this.wideT * (this.wideT * (this.wideT * 6 - 15) + 10), out = this.out;
-    if (me) out.copy(this.fp).blend(this.wd, w, this.wayW); else out.copy(this.wd);
-    if (this.wideT >= 1) { this.fpYaw = inp.yaw; this.fpPitch = 0; }
+    if (this.mode !== 'wide') this.thirdT = clamp(this.thirdT + (this.mode === 'third' ? dt : -dt) / SWITCH3, 0, 1); const h = this.thirdT * this.thirdT * this.thirdT * (this.thirdT * (this.thirdT * 6 - 15) + 10);
+    if (me) out.copy(this.fp).blend(this.td, h, this.way3).blend(this.wd, w, this.wayW); else out.copy(this.wd);
+    if (this.mode === 'third') { this.fpYaw = inp.camYaw; if (this.thirdT >= 1) this.fpPitch = 0; } else if (this.wideT >= 1) { this.fpYaw = inp.yaw; this.fpPitch = 0; }
     if (this.gT < 1) {                                            // changing bodies: quick for a near team-mate, never slower than 0.36 s
-      if (!this.gDur) this.gDur = this.wideT >= 1 ? 0.001 : clamp(0.2 + this.gFrom.p.distanceTo(out.p) * 0.006, 0.22, 0.36);
+      if (!this.gDur) this.gDur = this.wideT >= 1 ? 0.001 : this.mode === 'third' ? clamp(0.3 + this.gFrom.p.distanceTo(out.p) * 0.01, 0.32, 0.55) : clamp(0.2 + this.gFrom.p.distanceTo(out.p) * 0.006, 0.22, 0.36);
       this.gT = Math.min(1, this.gT + dt / this.gDur); const t = this.gT, k = t * t * t * (t * (t * 6 - 15) + 10); this.gTo.copy(out); out.copy(this.gFrom).blend(this.gTo, k, this.wayG);
     }
 
@@ -136,7 +139,8 @@ export class CameraRig {
     this.headHidden = me !== null && cam.position.distanceTo(this.eye) < 0.75;
     if (this.leaving >= 0) { this.leavingHidden = cam.position.distanceTo(views[this.leaving].eye(this.tmp)) < 0.75; if (this.gT >= 1 && !this.leavingHidden) this.leaving = -1; }
 
-    if (this.mode === 'wide') { this.aim[0] = inp.curX; this.aim[1] = inp.curY; }
+    if (this.mode !== 'first' && !inp.aiming) this.aim[0] = this.aim[1] = 0;                // the mark only shows while a shot is aimed
+    else if (this.mode !== 'first') { const q = inp.spot, v = this.tmp.set(q[0], q[1], q[2]).project(cam); this.aim[0] = clamp(v.z < 1 ? v.x : 0, -0.9, 0.9); this.aim[1] = clamp(v.y, -0.85, 0.8); }
     else if (me) {                                                // where the un-dipped aim direction lands on screen
       const cp = Math.cos(inp.pitch); this.tmp.set(cam.position.x + Math.sin(inp.yaw) * cp * 40, cam.position.y + Math.sin(inp.pitch) * 40, cam.position.z + Math.cos(inp.yaw) * cp * 40).project(cam);
       this.aim[0] = clamp(this.tmp.x, -0.95, 0.95); this.aim[1] = clamp(this.tmp.y, -0.95, 0.95); if (Math.abs(this.aim[0]) < 1e-4) this.aim[0] = 0; if (Math.abs(this.aim[1]) < 1e-4) this.aim[1] = 0;
@@ -159,7 +163,7 @@ export class CameraRig {
     // dribble view: dips towards the ball at your feet, rises again as soon as you charge, look up, or focus
     const b = s.ball, near = Math.hypot(b.p[0] - me.p[0], b.p[2] - me.p[2]) < 2 && b.p[1] < me.p[1] + 0.7 && (b.owner === id || (b.owner < 0 && b.lastTouch === id));
     this.dribHold = near ? 0.35 : this.dribHold - dt;
-    const busy = me.charge > 0.02 || me.act === 'charge' || me.act === 'powerup' || me.act === 'power' || inp.focus || inp.isDown('shoot') || (s.phase !== 'play' && s.phase !== 'golden' && s.phase !== 'kickoff');
+    const busy = me.charge > 0.02 || me.act === 'charge' || me.act === 'powerup' || me.act === 'power' || inp.focus || inp.shooting || (s.phase !== 'play' && s.phase !== 'golden' && s.phase !== 'kickoff');
     // (a slight crouch and a wider lens do half of the work, so that you still see upfield)
     // as deep as it takes to keep the ball in the lower part of the picture: little while sprinting (the ball runs ahead), more when you stand over it
     const down = Math.atan2(1.6, Math.hypot(b.p[0] - me.p[0], b.p[2] - me.p[2])) - Math.atan(0.7 * Math.tan((base * Math.PI) / 360)), set = S.dribbleView ?? 0.6;
@@ -190,6 +194,36 @@ export class CameraRig {
     p.fov = clamp(base + this.fov.to(fast * 6 - me.charge * 5 + dr * 7, dt) + clamp(pun, -3, 6), 25, 110);
   }
 
+  // -------------------------------------------------------------------------------------------- third person
+  private anc = new Spring3(12); private camD = new Spring(6.4, 5); private turn3 = new Spring(0, 4); private lift = new Spring(0, 4); private fov3 = new Spring(0, 5); private owned = 0; private turned = false; private want3 = 0; private yaw3 = 0;
+  /** Where the camera wants to look: with the ball towards their goal, without it towards the ball (less and less as it comes close, where its bearing means nothing). */
+  private heading(s: MatchState, id: number, dt: number): number {
+    const p = s.players[id], b = s.ball, dir = p.team ? -1 : 1; this.owned = b.owner === id ? 0.5 : b.owner >= 0 && s.players[b.owner].team !== p.team ? 0 : this.owned - dt;
+    let gx = dir * (HALF_L + 9) - p.p[0], gz = p.p[2] * 0.3 - p.p[2], l = Math.hypot(gx, gz) || 1; gx /= l; gz /= l;
+    const bx = b.p[0] + b.v[0] * 0.15 - p.p[0], bz = b.p[2] + b.v[2] * 0.15 - p.p[2], d = Math.hypot(bx, bz), w = this.owned > 0 ? 0 : smooth(1.5, 6, d); l = d || 1;
+    const x = gx * (1 - w) + bx / l * w, z = gz * (1 - w) + bz / l * w; if (Math.hypot(x, z) > 0.2) this.want3 = Math.atan2(x, z); return this.want3;
+  }
+  /** Put the third-person camera straight behind this player (new body, start of a match). */
+  behind(s: MatchState, id: number) { this.owned = 0; this.input.camYaw = this.heading(s, id, 0); this.input.camPitch = 0; this.turn3.v = 0; this.lookIdle = 9; this.turned = true; }
+  private third(f: Frame, dt: number, base: number) {
+    const s = f.state, me = s.players[f.me], inp = this.input, S = this.settings(), t = this.td; if (this.mode === 'wide' && this.wideT >= 1) { this.turned = false; return; }
+    if (this.mode !== 'third') inp.camPitch *= Math.exp(-6 * dt);
+    if (this.fresh || !this.turned) { if (!this.turned) this.behind(s, f.me); this.anc.set(me.p[0], me.p[1], me.p[2]); this.camD.set(6.4); this.lift.set(0); }
+    if (this.mode === 'third') {
+      // turns by itself unless you just used the mouse; the focus key does it at once
+      const want = this.heading(s, f.me, dt), e0 = wrap(inp.camYaw - want), e = e0 - clamp(e0, -0.05, 0.05), k = inp.focus ? 1.9 : S.autoCam === false ? 0 : inp.aiming ? 0.6 : smooth(1.4, 2.4, this.lookIdle);
+      this.turn3.x = e; this.turn3.to(0, dt, 3.6 * k + 0.001); const lim = 3.2 * dt, d = clamp(this.turn3.x - e, -lim, lim); if (Math.abs(d) >= lim) this.turn3.v = Math.sign(d) * 3.2; inp.camYaw = wrap(inp.camYaw + d); if (k > 0) inp.camPitch *= Math.exp(-1.5 * k * dt);
+    }
+    const yaw = this.yaw3 = this.mode === 'first' ? this.fpYaw : this.mode === 'third' ? inp.camYaw : this.yaw3, sy = Math.sin(yaw), cy = Math.cos(yaw), sp = Math.hypot(me.v[0], me.v[2]), a = this.anc, w = a.omega;
+    a.to(me.p[0] + me.v[0] * 1.7 / w, me.p[1] * 0.55, me.p[2] + me.v[2] * 1.7 / w, dt);
+    // room behind the player: over the advertising boards, but not into the stands
+    const X = HALF_L + 4.6, Z = HALF_W + 4.2, bx = -sy, bz = -cy, room = Math.min(bx > 1e-3 ? (X - a.x.x) / bx : bx < -1e-3 ? (-X - a.x.x) / bx : 99, bz > 1e-3 ? (Z - a.z.x) / bz : bz < -1e-3 ? (-Z - a.z.x) / bz : 99), D = this.camD.to(clamp(room, 2.6, 6.4), dt, room < this.camD.x ? 9 : 3.5), H = 3.25 + (6.4 - D) * 0.42 - inp.camPitch * 4.5;
+    t.p.set(soft(a.x.x + bx * D, X), a.y.x + Math.max(0.6, H), soft(a.z.x + bz * D, Z));
+    // look past the player; up a little when the ball is in the air
+    const b = s.ball.p, up = Math.atan2(b[1] - t.p.y, Math.hypot(b[0] - t.p.x, b[2] - t.p.z)), lift = this.lift.to(clamp(up + 0.02, 0, 0.3), dt);
+    t.look(yaw, clamp(-Math.atan2(H - 1.15, D + 6.5) + inp.camPitch * 0.55 + lift, -1.2, 0.6)); t.fov = clamp(base * 0.92 + this.fov3.to(smooth(5.8, 10, sp) * 4 - me.charge * 4, dt), 25, 100);
+  }
+
   // -------------------------------------------------------------------------------------------- wide broadcast
   /** Low side-line camera with a longish lens. s = 1 is tight play; s grows until you and the ball both fit. The point of interest sits below the middle, so the stands show at the top. */
   private place(w: Pose, s: number, fx: number, fy: number, fz: number) {
@@ -203,30 +237,17 @@ export class CameraRig {
   }
   private wide(f: Frame, dt: number, hasMe: boolean) {
     const s = f.state, b = s.ball, me = hasMe ? s.players[f.me] : null, inp = this.input, w = this.wd, live = s.phase === 'play' || s.phase === 'golden';
-    const lx = b.p[0] + clamp(b.v[0] * 0.3, -6, 6), lz = b.p[2] + clamp(b.v[2] * 0.2, -3, 3), bx = clamp(lx, -HALF_L, HALF_L), bz = clamp(lz, -HALF_W, HALF_W), by = clamp(b.p[1], 0, 7);
-    const mx = me ? me.p[0] + (live ? Math.sin(inp.yaw) * 2 : 0) : bx, mz = me ? me.p[2] + (live ? Math.cos(inp.yaw) : 0) : bz, mid = me ? 0.5 : 0;
-    const tx = clamp(mix(bx, mx, mid), -HALF_L + 3, HALF_L - 3), tz = clamp(mix(bz, mz, mid), -HALF_W + 3, HALF_W - 4);
-    let z = 0.95; for (; z < 3; z += 0.08) { this.place(w, z, tx, 0, tz); if (this.fits(w, b.p[0], by, b.p[2]) && this.fits(w, bx, 0, bz) && (!me || (this.fits(w, me.p[0], me.p[1], me.p[2]) && this.fits(w, me.p[0], me.p[1] + 1.8, me.p[2])))) break; }
+    const lx = b.p[0] + clamp(b.v[0] * 0.36, -7, 7), lz = b.p[2] + clamp(b.v[2] * 0.2, -3, 3), bx = clamp(lx, -HALF_L, HALF_L), bz = clamp(lz, -HALF_W, HALF_W), by = clamp(b.p[1], 0, 7);
+    // the two springs trail a runner by about half a second: aim that far ahead, so that you stay where you are on the screen and see where you are going
+    const mx = me ? me.p[0] + (live ? clamp(me.v[0], -9, 9) * 0.36 : 0) : bx, mz = me ? me.p[2] + (live ? clamp(me.v[2], -9, 9) * 0.3 : 0) : bz, mid = me ? 0.55 : 0;
+    // with the ball in their half: look ahead to the goal, so that you see what you shoot at
+    const dir = me && me.team ? -1 : 1, gd = me ? HALF_L - dir * me.p[0] : 99, attack = me && live && (b.owner === f.me || inp.aiming); this.ahead = attack ? smooth(32, 14, gd) : this.ahead * Math.exp(-1.5 * dt); const look = this.mode === 'wide' ? this.ahead * 7 * dir : 0, goal = attack && inp.aiming && gd < 24;
+    const tx = clamp(mix(bx, mx, mid) + look, -HALF_L + 3, HALF_L - 3), tz = clamp(mix(bz, mz, mid), -HALF_W + 3, HALF_W - 4);
+    let z = 0.95; for (; z < 3; z += 0.08) { this.place(w, z, tx, 0, tz); if (this.fits(w, b.p[0], by, b.p[2]) && this.fits(w, bx, 0, bz) && (!me || (this.fits(w, me.p[0], me.p[1], me.p[2]) && this.fits(w, me.p[0], me.p[1] + 1.8, me.p[2]))) && (!goal || this.fits(w, dir * HALF_L, 1.2, 0))) break; }
     z *= this.zoom; if (!this.wideInit) { this.wideInit = true; this.focus.set(tx, 0, tz); this.aimAt.set(tx, 0, tz); this.zoomS.set(z); this.zoomA.set(z); }
     const a = this.aimAt; a.to(tx, by * 0.12, tz, dt); this.focus.to(a.x.x, a.y.x, a.z.x, dt);      // two springs in a row: no jerk when the ball is struck
     const za = this.zoomA.to(z, dt, z > this.zoomA.x ? 8 : 2); this.place(w, this.zoomS.to(za, dt, 8), this.focus.x.x, this.focus.y.x, this.focus.z.x);
-    inp.camYaw = WIDE_YAW;
-    if (me && this.mode === 'wide') this.cursorAim(me.p[0], me.p[2], w);
-  }
-  private cursorTo(x: number, z: number, w: Pose) {
-    const t = Math.tan((w.fov * Math.PI) / 360), a = this.engine.camera.aspect, v = this.tmp.set(x, 0, z).sub(w.p).applyQuaternion(this.q2.copy(w.q).invert());
-    if (v.z < -0.1) { this.input.curX = clamp(v.x / -v.z / t / a, -0.9, 0.9); this.input.curY = clamp(v.y / -v.z / t, -0.9, 0.9); } else this.input.curX = this.input.curY = 0;
-  }
-  /** Cursor -> goal mouth if it points into one, otherwise a spot on the grass. */
-  private cursorAim(px: number, pz: number, w: Pose) {
-    const inp = this.input, t = Math.tan((w.fov * Math.PI) / 360), r = this.ray.set(inp.curX * t * this.engine.camera.aspect, inp.curY * t, -1).applyQuaternion(w.q), o = w.p;
-    let x = 0, z = 0, pitch = -0.02, hit = false;
-    for (let g = -1; g <= 1; g += 2) {
-      const k = (g * HALF_L - o.x) / r.x; if (!(k > 0)) continue; const y = o.y + r.y * k, gz = o.z + r.z * k;
-      if (y > 0 && y < GOAL_H + 0.25 && Math.abs(gz) < GOAL_HALF_W + 0.25) { x = g * HALF_L; z = gz; pitch = Math.atan2(y - EYE_H, Math.max(1, Math.hypot(x - px, z - pz))); hit = true; }
-    }
-    if (!hit) { const k = r.y < -0.02 ? -o.y / r.y : 200; x = clamp(o.x + r.x * k, -HALF_L - 6, HALF_L + 6); z = clamp(o.z + r.z * k, -HALF_W - 6, HALF_W + 6); }
-    const dx = x - px, dz = z - pz; if (dx * dx + dz * dz > 0.5) inp.aimYaw = Math.atan2(dx, dz); inp.aimPitch = pitch;
+    if (this.mode === 'wide') inp.camYaw = WIDE_YAW;
   }
 
   // -------------------------------------------------------------------------------------------- cinematics
@@ -275,7 +296,7 @@ export class CameraRig {
   }
   private look = new Pose(); private ch = new Spring3(6);
   /** 0 first .. 1 wide, between while switching */
-  get switching() { return this.wideT > 0 && this.wideT < 1; }
+  get switching() { return (this.wideT > 0 && this.wideT < 1) || (this.wideT < 1 && this.thirdT > 0 && this.thirdT < 1); }
   /** unshaken pose of this frame (tests) */
   get pose() { return this.raw; }
   get activeCine() { return this.cineW > 0 ? this.kind : 'none'; }

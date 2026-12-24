@@ -51,7 +51,7 @@ export class App implements IApp {
   }
   /** ?auto=1&stadium=&char=&team=&slot=&cam=&diff=&dur=&q=&train=1 : straight into a match (screenshots, tests). */
   private auto() {
-    const n = (k: string, d: number) => (query.has(k) ? Number(query.get(k)) : d); if (query.has('cam')) this.settings.cam = query.get('cam') === 'wide' ? 'wide' : 'first';
+    const n = (k: string, d: number) => (query.has(k) ? Number(query.get(k)) : d); if (query.has('cam')) { const c = query.get('cam'); this.settings.cam = c === 'wide' || c === 'first' ? c : 'third'; }
     if (query.has('train')) return this.training(n('char', 0) as CharId);
     return this.playOffline({ char: n('char', 0) as CharId, team: n('team', 0) as Team, slot: n('slot', 1), stadium: this.stadiumWant, duration: n('dur', 240), difficulty: n('diff', 1) as Difficulty, name: this.settings.name });
   }
@@ -146,7 +146,7 @@ export class App implements IApp {
     switch (a) {
       case 'pause': if (this.input.active) this.pause(); else if (!s.ended) this.resume(); break;
       case 'perf': this.perf.toggle(); break;
-      case 'camera': s.rig.toggle(s.session.me); this.settings.cam = s.rig.mode; storeSettings(this.settings); if (s.training) s.training.switchedCam = true; break;
+      case 'camera': s.rig.toggle(s.session.me); this.settings.cam = s.rig.mode; this.settings.camSet = true; storeSettings(this.settings); if (s.training) s.training.switchedCam = true; break;
       case 'reset': s.training?.reset(); break;
       case 'shoot': case 'jump': s.rig.skip(); break;
       case 'chat1': case 'chat2': case 'chat3': case 'chat4': { const id = Number(a[4]) - 1; if (s.session.me < 0) break; this.hud.chat?.(s.session.me, id); if (s.session.online) this.net.send({ t: 'chat', id }); break; }
@@ -168,6 +168,7 @@ export class App implements IApp {
     (window as unknown as { __dbg: unknown }).__dbg = {
       match: l?.match ?? sc.session, views: sc.views, engine: E, scene: sc, session: sc.session, rig: sc.rig, input: app.input, perf: app.perf, frame: sc.frame, fx: sc.fx, stadium: sc.stadium, THREE,
       get cam() { return E.camera; },
+      setCam: (m: 'first' | 'third' | 'wide', instant = false) => { sc.rig.setMode(m, sc.session.me); if (instant) sc.rig.snap(); },
       setWide: (w: boolean, instant = false) => { sc.rig.setMode(w ? 'wide' : 'first', sc.session.me); if (instant) sc.rig.snap(); },
       look: (y: number, p: number) => { app.input.yaw = y; app.input.pitch = p; },
       /** advance n frames of dt without the live loop; only the last one is drawn (draw=false: none) */

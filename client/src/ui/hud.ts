@@ -29,7 +29,7 @@ export function createHud(root: HTMLElement, appArg?: IApp): IHud {
   // crosshair
   const arc = svg('circle', { class: 'arc', cx: '40', cy: '40', r: '30', 'stroke-dasharray': `${ARC} 999`, 'stroke-dashoffset': String(ARC), transform: 'rotate(140.4 40 40)' }) as SVGCircleElement, arcBg = svg('circle', { class: 'arcbg', cx: '40', cy: '40', r: '30', 'stroke-dasharray': `${ARC} 999`, transform: 'rotate(140.4 40 40)' });
   const curlL = svg('path', { class: 'curl', d: 'M-1 33l-7 7 7 7' }), curlR = svg('path', { class: 'curl', d: 'M81 33l7 7-7 7' });
-  const dot = svg('circle', { cx: '40', cy: '40', r: '2.8', class: 'dot' }), chg = svg('g', { class: 'chg' }, arcBg, arc, curlL, curlR), cross = svg('svg', { class: 'cross', viewBox: '0 0 80 80' }, dot, svg('circle', { class: 'rd', cx: '40', cy: '40', r: '9' }), chg) as SVGSVGElement, Cross = new Slot(cross), Cur = new Slot(mk('cursor', h('i')));
+  const dot = svg('circle', { cx: '40', cy: '40', r: '2.8', class: 'dot' }), chg = svg('g', { class: 'chg' }, arcBg, arc, curlL, curlR), cross = svg('svg', { class: 'cross', viewBox: '0 0 80 80' }, dot, svg('circle', { class: 'rd', cx: '40', cy: '40', r: '9' }), chg) as SVGSVGElement, Cross = new Slot(cross);
   // world markers
   const tags = Array.from({ length: NUM_PLAYERS }, () => { const nm = h('span'), e = mk('tag', nm, h('i')); return { s: new Slot(e), n: new Slot(nm), bub: null as HTMLElement | null, until: 0, big: '' }; });
   const swM = new Slot(mk('swm', h('span', { class: 'key' }))), now2 = mk('nowp');
@@ -38,7 +38,7 @@ export function createHud(root: HTMLElement, appArg?: IApp): IHud {
   const cv = h('canvas', { class: 'radar', width: 336, height: 224 }), g = cv.getContext('2d')!, RW = 336, RH = 224;
   // messages
   const banner = mk('banner'), phase = mk('phase'), ticker = mk('ticker'), prompt = mk('prompt'), train = mk('train'), log = mk('chatlog'), info = h('div', { class: 'info' }), board = mk('board'), spec = mk('spec', 'Spectating');
-  const world = mk('world', tags.map(t => t.s.el), passM.el, swM.el, ballA.el, cross, Cur.el);
+  const world = mk('world', tags.map(t => t.s.el), passM.el, swM.el, ballA.el, cross);
   el.append(world, score, meBox, cv, banner, phase, ticker, prompt, train, log, info, spec, board, now2); board.hidden = spec.hidden = train.hidden = true;
 
   let W = innerWidth, H = innerHeight, rem = 16, on = false, info0: HudInfo | null = null, frame0: Frame | null = null; const size = () => { W = innerWidth; H = innerHeight; rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16; }; addEventListener('resize', size); document.fonts?.ready.then(size); size();
@@ -94,15 +94,15 @@ export function createHud(root: HTMLElement, appArg?: IApp): IHud {
   function setPrompt(a: string) { if (a === promptA && a === c.prompt) return; promptA = c.prompt = a; cls(prompt, 'on', !!a); if (a) { const easy = isSimple(ctxApp()?.settings), k = a === 'dodge' ? easy ? 'tackle' : 'skill' : HINTS[a][0], t = a === 'pass' && easy ? 'Pass. Hold to lob' : HINTS[a][1]; prompt.replaceChildren(k ? h('span', { class: 'key' }, key(k)) : '', t); } }
 
   return {
-    drawsPrompts: true, drawsCursor: true,
+    drawsPrompts: true,
     show(o) { if (o && !on) { size(); c.me = -2; } on = o; el.hidden = !o; if (!o) { banner.classList.remove('go'); phase.classList.remove('go'); ticker.replaceChildren(); log.replaceChildren(); setPrompt(''); } },
     chat(who, id) { if (who !== frame0?.me || mineOk()) say(who, id); },
     update(f, hi) {
-      info0 = hi; frame0 = f; record.frame(f); if (!on) return; const s = f.state, me = f.me >= 0 ? s.players[f.me] : null, cam = hi.camera, wide = hi.camMode === 'wide', cine = !!hi.cinematic || s.phase === 'intro' || s.phase === 'end';
+      info0 = hi; frame0 = f; record.frame(f); if (!on) return; const s = f.state, me = f.me >= 0 ? s.players[f.me] : null, cam = hi.camera, wide = hi.camMode === 'wide', away = hi.camMode !== 'first', cine = !!hi.cinematic || s.phase === 'intro' || s.phase === 'end';
       // score line
       if (s.score[0] !== c.a) { if (c.a >= 0) anim(sc[0]); c.a = s.score[0]; sc[0].textContent = String(c.a); } if (s.score[1] !== c.b) { if (c.b >= 0) anim(sc[1]); c.b = s.score[1]; sc[1].textContent = String(c.b); }
       const gold = s.phase === 'golden' || (s.clock <= 0 && s.phase !== 'end'), sec = gold ? -1 : Math.ceil(s.clock - 1e-3); if (sec !== c.ch) { c.ch = sec; clk.textContent = gold ? 'Golden goal' : clock(s.clock); cls(clk, 'low', !gold && s.clock <= 30); }
-      if (cine !== c.cine) { c.cine = cine; cls(el, 'cine', cine); } if (wide !== (c.cam === 'w')) { c.cam = wide ? 'w' : 'f'; cls(el, 'wide', wide); } if (hi.spectating !== c.spec) { c.spec = hi.spectating; spec.hidden = !hi.spectating; }
+      if (cine !== c.cine) { c.cine = cine; cls(el, 'cine', cine); } if (away !== (c.cam === 'w')) { c.cam = away ? 'w' : 'f'; cls(el, 'wide', away); } if (hi.spectating !== c.spec) { c.spec = hi.spectating; spec.hidden = !hi.spectating; }
       // me
       if (f.me !== c.me) { if (c.me >= 0 && me) { now2.replaceChildren('Now playing as ', h('b', null, CHARS[me.char].name)); anim(now2); } if (me) meName.textContent = CHARS[me.char].name; c.me = f.me; c.chi = c.stam = -1; meBox.hidden = !me; if (me) { const C = CHARS[me.char]; el.style.setProperty('--chi', C.color); if (!glyphs.has(C.power)) glyphs.set(C.power, ink('g-' + C.power)); chiGlyph.replaceChildren(glyphs.get(C.power)!); chiKey.textContent = key('power'); } }
       if (me) {
@@ -110,7 +110,7 @@ export function createHud(root: HTMLElement, appArg?: IApp): IHud {
         const st = Math.round(me.stamina * 60); if (st !== c.stam) { c.stam = st; stamI.style.transform = `scaleX(${st / 60})`; const low = st < 13; if (low !== c.low) { c.low = low; cls(stam, 'low', low); } }
       }
       // crosshair + charge
-      const ax = hi.aim ? (hi.aim[0] * .5 + .5) * W : W / 2, ay = hi.aim ? (-hi.aim[1] * .5 + .5) * H : H / 2, showX = !!me && !cine; Cross.op(showX && !wide ? 1 : me && me.charge > 0 && showX ? 1 : 0); Cross.at(ax, ay); Cur.op(showX && wide && hi.aim ? 1 : 0); Cur.at(ax, ay);
+      const ax = hi.aim ? (hi.aim[0] * .5 + .5) * W : W / 2, ay = hi.aim ? (-hi.aim[1] * .5 + .5) * H : H / 2, showX = !!me && !cine; Cross.op(showX && !away ? 1 : me && me.charge > 0 && showX ? 1 : 0); Cross.at(ax, ay);
       const ch = me ? me.charge : 0, chOn = ch > .01; if (chOn !== c.charging) { c.charging = chOn; cls(cross, 'on', chOn); if (!chOn) { c.curl = 9; c.stam = -1; } } if (chOn) { const q = Math.round(ch * 50); if (q !== c.tickRadar) { c.tickRadar = q; arc.style.strokeDashoffset = String(ARC * (1 - q / 50)); const col = ch > .97 ? 'max' : ''; if (col !== c.col) { c.col = col; cls(cross, 'max', !!col); } } const cu = Math.round(hi.chargeCurl * 10); if (cu !== c.curl) { c.curl = cu; curlL.style.opacity = String(cu < 0 ? .3 - cu * .07 : .28); curlR.style.opacity = String(cu > 0 ? .3 + cu * .07 : .28); } }
       // names, pass target, ball
       const cx = cam.position.x, cz = cam.position.z, cy = cam.position.y, now = performance.now();

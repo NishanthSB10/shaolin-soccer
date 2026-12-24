@@ -34,6 +34,7 @@ export class BotBrain {
     this.lastTick = t;
     const sp = Math.abs(b.v[0]) + Math.abs(b.v[2]), struck = b.owner < 0 && sp > this.lastV + 5; if (struck) this.lastKick = t; this.lastV = sp;
     if (t % 3 === 0 || struck) this.ball.update(s);
+    if (b.owner !== this.carrier) { if (b.owner >= 0 && t - this.lost > 20 || b.owner >= 0 && this.carrier >= 0) this.since = t; if (b.owner < 0) this.lost = t; this.carrier = b.owner; }
     if (t % 6 === 0) this.plan(s, 0); else if (t % 6 === 3) this.plan(s, 1);
     if (b.passTo >= 0 && b.lastTouch >= 0) { this.passer = b.lastTouch; this.passerT = t; }
     for (let k = 0; k < ids.length; k++) {
@@ -171,15 +172,18 @@ export class BotBrain {
     }
     // press: arrive goal side, slow down, stand him up, then go in when the ball is there to be won
     const D = dist(p.p[0], p.p[2], o.p[0], o.p[2]), bd = dist(p.p[0], p.p[2], b.p[0], b.p[2]), gx = -d * HALF_L, gl = dist(o.p[0], o.p[2], gx, 0) || 1, danger = worth(-d * o.p[0], o.p[2]);
-    const lead = clamp(D * 0.11, 0, 0.9), ox = o.p[0] + o.v[0] * lead, oz = o.p[2] + o.v[2] * lead, hold = clamp(2.3 - L.aggr * 1.1 - danger * 4, 0.35, 2); // easy bots keep their distance
+    const lead = clamp(D * 0.11, 0, 0.9), ox = o.p[0] + o.v[0] * lead, oz = o.p[2] + o.v[2] * lead, mercy = this.mercy(o, L), hold = clamp(2.3 - L.aggr * 1.1 - danger * 4 + (1 - mercy) * 0.9, 0.35 + (1 - mercy) * 0.8, 2.6); // easy bots keep their distance
     this.go(m, ox + (gx - ox) / gl * hold, oz - oz / gl * hold, D > 4 || (o.v[0] * -d > 5.5) ? 1 : D > 2.4 ? 0.7 : 0.5, 0.25);
+    if (mercy < 1 && s.tick - this.since < 60 * (1.5 - 1.2 * L.aggr)) return;
     if (m.tackleT <= 0 && p.skillCd <= 0 && p.grounded && b.p[1] < 0.8 && o.immune <= 0 && o.act !== 'hold' && o.act !== 'catch') {
       const t = 0.16, bx = b.p[0] + b.v[0] * t, bz = b.p[2] + b.v[2] * t, dx = bx - p.p[0], dz = bz - p.p[2], l = Math.sqrt(dx * dx + dz * dz), rel = Math.abs(wrap(Math.atan2(dx, dz) - p.yaw)), run = Math.sqrt(p.v[0] * p.v[0] + p.v[2] * p.v[2]);
-      if (l < 1.75 && rel < 0.6) { m.tackleT = 0.5 + (1 - L.aggr) * 1.1 + 0.5 * this.rnd(); if (this.rnd() < 0.3 + 0.5 * L.aggr + danger) { m.inp.btn |= BTN.TACKLE; this.poke = p.id; } }
-      else if (m.slideT <= 0 && run > 6 && m.sprint && bd > 1.9 && l < 3.1 && rel < 0.35) { m.slideT = 4 + 5 * this.rnd(); if (this.rnd() < 0.1 + 0.35 * L.aggr + danger) m.inp.btn |= BTN.TACKLE | BTN.SPRINT; }
+      if (l < 1.75 && rel < 0.6) { m.tackleT = (0.5 + (1 - L.aggr) * 1.1 + 0.5 * this.rnd()) / Math.sqrt(mercy); if (this.rnd() < (0.3 + 0.5 * L.aggr) * (0.4 + 0.6 * mercy) + danger) { m.inp.btn |= BTN.TACKLE; this.poke = p.id; } }
+      else if (m.slideT <= 0 && run > 6 && m.sprint && bd > 1.9 && l < 3.1 && rel < 0.35) { m.slideT = 4 + 5 * this.rnd(); if (this.rnd() < (0.1 + 0.35 * L.aggr) * mercy + danger) m.inp.btn |= BTN.TACKLE | BTN.SPRINT; }
     }
   }
-  private poke = -1;
+  private poke = -1; private carrier = -1; private since = 0; private lost = -99;
+  /** Bots give a person room to play, except on Hard: a moment to turn after winning the ball, fewer and rarer tackles, more distance. 1 = no mercy. */
+  private mercy(o: PlayerState, L: Level): number { return o.bot || L.aggr > 0.9 ? 1 : 0.2 + 0.4 * L.aggr; }
 
   /** A ball arriving in shooting range: hold SHOOT early and hit it first time. */
   private firstTime(s: MatchState, p: PlayerState, m: Mind, L: Level, eta: number, i: number): void {

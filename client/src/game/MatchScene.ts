@@ -7,14 +7,14 @@ import { CameraRig } from './CameraRig';
 import type { Input } from './Input';
 import type { Overlay } from './Overlay';
 import type { Perf } from './Perf';
-import { SimpleKeys } from './SimpleKeys'; import { isSimple } from './bindings'; import { Switcher } from './Switcher';
+import { SimpleKeys } from './SimpleKeys'; import { Steer } from './Steer'; import { isSimple } from './bindings'; import { Switcher } from './Switcher';
 import type { Training } from './Training';
 
 export interface Host { engine: IEngine; input: Input; hud: IHud; audio: IAudio; players: IPlayers; overlay: Overlay; perf: Perf; settings: Settings; onEnd(s: MatchState): void }
 export type LoadStep = (k: number, label: string) => void;
 
 export class MatchScene {
-  readonly simple = new SimpleKeys(); readonly switcher = new Switcher(); /** bodies changed so far (tests) */ switches = 0;
+  readonly simple = new SimpleKeys(); readonly steer = new Steer(); readonly switcher = new Switcher(); /** bodies changed so far (tests) */ switches = 0;
   private lastMe = -1;
   readonly rig: CameraRig; readonly frame: Frame; readonly info: HudInfo;
   views: IPlayerView[] = []; fx!: IVfx;
@@ -60,10 +60,13 @@ export class MatchScene {
   begin() { this.live = true; this.start(); this.h.hud.show(true); this.h.input.setActive(true); this.h.audio.music('match'); }
 
   private sample(out: PlayerInput) {
-    const S = this.h.settings; this.h.input.sample(out); if (isSimple(S)) out.btn = this.simple.apply(out.btn, this.session.cur, this.session.me, out.mx, out.mz, S.autoSprint ?? true); const o = this.override; if (o) Object.assign(out, o);
+    const S = this.h.settings; this.h.input.sample(out); if (isSimple(S)) out.btn = this.simple.apply(out.btn, this.session.cur, this.session.me, out.mx, out.mz, S.autoSprint ?? true); const o = this.override, i = this.h.input; if (o) Object.assign(out, o);
+    if (i.view !== 'first') { this.steer.apply(out, this.session.cur, this.session.me, i.camYaw, i.nudge); i.yaw = this.steer.yaw; i.pitch = this.steer.pitch; i.aiming = this.steer.aiming; i.spot = this.steer.spot; } else { this.steer.reset(i.yaw); i.aiming = false; }
+    i.nudge[0] = i.nudge[1] = 0;
     Object.assign(this.lastInput, out); if (this.training) this.training.curl = Math.abs(out.curl) > 0.02 ? out.curl : this.training.curl * 0.8;
   }
   private bad(where: string, e: unknown) { if (this.errs.has(where)) return; this.errs.add(where); console.error(`[${where}]`, e); }
+  private passTo(s: MatchState, me: number, lob: boolean) { return this.rig.mode === 'first' ? passTarget(s, me, this.h.input.yaw, lob) : this.steer.target(s, me, lob); }
   /** Queue an artificial event (tests, training). */
   emit(e: SimEvent) { this.queue.push(e); }
 
@@ -92,6 +95,7 @@ export class MatchScene {
     if (this.rig.mode === 'first') {                                                              // look at the ball; with the ball at your feet keep looking where he looked
       const dx = b.p[0] - p.p[0], dz = b.p[2] - p.p[2]; i.yaw = b.owner === me || Math.hypot(dx, dz) < 1.2 ? p.yaw : Math.atan2(dx, dz); i.pitch = b.owner === me ? 0 : Math.max(-0.12, Math.min(0.5, Math.atan2(b.p[1] - p.p[1] - 1.6, Math.hypot(dx, dz) + 0.1)));
     }
+    else { i.yaw = p.yaw; this.steer.reset(p.yaw); this.rig.behind(st, me); }
     this.rig.handover(from); this.switcher.done(from, auto); const sl = s.setup.slots; for (let k = 0; k < sl.length; k++) this.info.names[k] = sl[k].name;
   }
 
@@ -99,7 +103,7 @@ export class MatchScene {
   advance(dt: number, silent = false) {
     const { engine: E, input, hud, audio, settings: S, overlay } = this.h, s = this.session, f = this.frame, t0 = performance.now();
     if (!silent) input.pollPad(dt);
-    if (!silent && !this.paused && !this.training && s.me >= 0) { const t = this.switcher.update(s.view, s.me, dt, S, this.rig.mode, input.yaw, this.lastInput.btn, this.rig.aim, E.camera, this.rig.cinematic); if (t >= 0) { const wish = !this.switcher.autoPick; this.switchTo(t, !wish); } }
+    if (!silent && !this.paused && !this.training && s.me >= 0) { const t = this.switcher.update(s.view, s.me, dt, S, this.rig.mode, this.rig.mode === 'third' ? input.camYaw : input.yaw, this.lastInput.btn, this.rig.cinematic); if (t >= 0) { const wish = !this.switcher.autoPick; this.switchTo(t, !wish); } }
     const ev = silent || this.paused ? NONE : s.advance(dt, this.sampler); this.simMs = performance.now() - t0;
     if (s.me !== this.lastMe && !silent) this.changedBody(true);
     const st = s.view, me = s.me; f.state = st; f.me = me; f.dt = this.paused ? 0 : dt; f.simDt = f.dt * st.slow; f.time += f.dt;
@@ -116,9 +120,8 @@ export class MatchScene {
     try { audio.update(f, E.camera); } catch (x) { this.bad('audio.update', x); }
     if (!this.live) return;
     const h = this.info; h.camMode = this.rig.mode; h.ping = s.stats.ping; h.spectating = me < 0; h.cinematic = this.rig.cinematic; h.scoreboard = input.isDown('scoreboard'); h.chargeCurl = me >= 0 && st.players[me].charge > 0.02 ? input.curlNow() : 0;
-    h.passTarget = me >= 0 && !(st.ball.owner >= 0 && st.players[st.ball.owner].team !== st.players[me].team) ? passTarget(st, me, input.yaw, isSimple(S) ? this.simple.lobbing : input.isDown('lob') || input.isDown('lob2')) : -1; h.prompt = this.training?.prompt ?? null; h.switchTo = this.training || h.cinematic ? -1 : this.switcher.mark; h.switchHold = this.switcher.holding;
+    h.passTarget = me >= 0 && !(st.ball.owner >= 0 && st.players[st.ball.owner].team !== st.players[me].team) ? this.passTo(st, me, isSimple(S) ? this.simple.lobbing : input.isDown('lob') || input.isDown('lob2')) : -1; h.prompt = this.training?.prompt ?? null; h.switchTo = this.training || h.cinematic ? -1 : this.switcher.mark; h.switchHold = this.switcher.holding;
     try { hud.update(f, h); } catch (x) { this.bad('hud.update', x); }
-    if (!hud.drawsCursor) overlay.cursor(this.rig.mode === 'wide' && me >= 0 && !this.paused && !h.cinematic && input.device === 'mouse', input.curX, input.curY);
     if (!hud.drawsPrompts) overlay.prompt(this.paused ? null : h.prompt);
     overlay.hintText(!this.paused && input.active && !input.locked && input.needsLock && !navigator.webdriver ? 'Click to take control' : '');
     if (st.phase === 'end' && !this.ended && (this.endT += dt) > END_DELAY) { this.ended = true; this.h.onEnd(st); }

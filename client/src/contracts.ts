@@ -69,7 +69,7 @@ export interface IAudio {
 
 /** ui/ (UI) — DOM overlays. */
 export interface IHud { show(on: boolean): void; update(f: Frame, h: HudInfo): void; onEvent(e: SimEvent, f: Frame): void; dispose(): void;
-  chat?(who: number, id: number): void; drawsPrompts?: boolean; drawsCursor?: boolean /* wide-camera cursor at info.aim */ }
+  chat?(who: number, id: number): void; drawsPrompts?: boolean;  }
 export interface HudInfo { camMode: CamMode; chargeCurl: number; passTarget: number; names: string[]; ping: number; online: boolean; camera: THREE.PerspectiveCamera; spectating: boolean;
   /** Where the crosshair belongs, NDC (-1..1, y up). First person: usually 0,0 but moves up while the dribble view looks down. Wide: the mouse cursor. */
   aim?: [number, number];
@@ -136,6 +136,7 @@ export interface Settings {
   keys: Record<string, string>;                         // action -> KeyboardEvent.code or 'Mouse0'..; see game/bindings.ts (ACTIONS, DEFAULT_KEYS, keyLabel)
   switchFirst?: 'off' | 'assist' | 'full'; switchWide?: 'off' | 'assist' | 'full';   // automatic change of player per camera (default assist / full)
   controls?: 'simple' | 'classic'; autoSprint?: boolean;  // Simple: one key passes / lobs, one tackles / dodges (game/SimpleKeys.ts); autoSprint only counts there (defaults simple, true)
+  autoCam?: boolean; camSet?: boolean;                  // third person: the camera keeps the ball or goal in view (default true); camSet = the player chose a view since there are three
   cinematics?: boolean;                                 // short third-person moments on power, goals, knockdowns (default true)
   dribbleView?: number;                                 // 0..1 how much the view dips towards the ball at your feet (default 0.6)
   padSens?: number; padInvertY?: boolean;               // gamepad look (default 1, false)

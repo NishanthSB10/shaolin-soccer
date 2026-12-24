@@ -4,13 +4,13 @@ export default async ({ page, log }) => {
   await page.waitForFunction(() => window.__dbg, null, { timeout: 240000 });
   const run = (hz, mode) => page.evaluate(([hz, mode]) => {
     const d = __dbg, V = d.THREE.Vector3, Q = d.THREE.Quaternion, dt = 1 / hz, rig = d.rig; d.step(1, 1 / 60, false);
-    d.setPhase('play'); d.setWide(mode === 'wide', true); d.teleport(1, -20, 0); d.ball(-18.5, 0.11, 0); d.look(Math.PI / 2, 0); d.setInput(null); d.step(30, 1 / 60, false);
+    d.setPhase('play'); d.setCam(mode === 'switch' ? 'first' : mode, true); d.teleport(1, -20, 0); d.ball(-18.5, 0.11, 0); d.look(Math.PI / 2, 0); d.setInput(null); d.step(30, 1 / 60, false);
     const secs = 14, n = Math.round(secs * hz), P = [], A = [], F = [], cut = [], cine = [], own = [], acts = []; let t = 0, sw = false; const inp = d.input;
     for (let i = 0; i < n; i++) {
       t += dt; const seg = Math.floor(t);
-      if (mode !== 'wide') { inp.yaw += Math.sin(t * 1.3) * 1.1 * dt; inp.pitch = Math.sin(t * 0.7) * 0.15; } else { inp.curX = Math.sin(t) * 0.6; inp.curY = Math.cos(t * 0.8) * 0.4; }
+      if (rig.mode === 'first') { inp.yaw += Math.sin(t * 1.3) * 1.1 * dt; inp.pitch = Math.sin(t * 0.7) * 0.15; }
       const btn = (t > 2 && t < 6 ? 16 : 0) | (seg === 5 || seg === 9 ? 8 : 0) | (t > 7 && t < 7.6 ? 1 : 0); d.setInput({ mx: seg % 4 === 3 ? 1 : seg % 5 === 4 ? -1 : 0, mz: seg % 7 === 6 ? 0 : 1, btn });
-      if (mode === 'switch' && Math.floor(t / 1.5) % 2 !== (sw ? 1 : 0)) { sw = !sw; d.setWide(sw); }
+      if (mode === 'switch' && Math.floor(t / 1.5) % 2 !== (sw ? 1 : 0)) { sw = !sw; rig.toggle(1); }
       const c0 = rig.cuts; d.scene.advance(dt); P.push(rig.pose.p.clone()); A.push(rig.pose.q.clone()); F.push(rig.pose.fov); cut.push(rig.cuts !== c0); cine.push(rig.activeCine); const p = d.frame.state.players[1]; own.push(p.p.slice()); acts.push(p.act);
     }
     // velocity, acceleration, and frame-to-frame alternation ("judder": v[i] against the mean of its neighbours)
@@ -21,5 +21,5 @@ export default async ({ page, log }) => {
     const at = i => `t=${(i * dt).toFixed(2)} ${acts[i]} ${cine[i]}`;
     return { hz, mode, maxSpeed: +maxV.toFixed(2), judderRms: +Math.sqrt(jud / jn).toFixed(4), worst: `${worst[0].toFixed(3)} m/s @ ${at(worst[1])}`, camVsBodyRms: +Math.sqrt(rel / n).toFixed(4), camVsBodyWorst: `${relW[0].toFixed(3)} @ ${at(relW[1])}`, maxTurn: +(maxW * 57.3).toFixed(0), turnJudderRmsDeg: +(Math.sqrt(ang / jn) * 57.3).toFixed(3), worstTurn: `${(worstA[0] * 57.3).toFixed(2)} deg/s @ ${at(worstA[1])}`, maxFovRate: +maxF.toFixed(1), cuts: cut.filter(Boolean).length };
   }, [hz, mode]);
-  for (const mode of ['first', 'wide', 'switch']) for (const hz of [60, 144, 240]) log(JSON.stringify(await run(hz, mode)));
+  for (const mode of ['first', 'third', 'wide', 'switch']) for (const hz of [60, 144, 240]) log(JSON.stringify(await run(hz, mode)));
 };

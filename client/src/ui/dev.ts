@@ -31,7 +31,7 @@ async function main() {
 function sim(n: number) { const ai = new BotBrain(1, 1), inp: (PlayerInput | undefined)[] = [], ids = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]; for (let i = 0; i < n; i++) { ai.think(st, ids, inp); match.step(inp); } }
 let cam: any;
 function runHud() {
-  menu.hide(); hud.show(true); const info: HudInfo = { camMode: q.has('wide') ? 'wide' : 'first', chargeCurl: .5, passTarget: 4, names: setup.slots.map(x => x.name), ping: 42, online: true, camera: cam, spectating: q.has('spec'), aim: q.has('wide') ? [.2, -.1] : [0, 0], scoreboard: q.has('tab'), prompt: q.has('train') ? { title: 'Shoot', text: 'Hold the left mouse button, then let go.', step: 2, steps: 7, done: false } : null };
+  menu.hide(); hud.show(true); const info: HudInfo = { camMode: q.has('wide') ? 'wide' : q.has('third') ? 'third' : 'first', chargeCurl: .5, passTarget: 4, names: setup.slots.map(x => x.name), ping: 42, online: true, camera: cam, spectating: q.has('spec'), aim: q.has('wide') ? [.2, -.1] : [0, 0], scoreboard: q.has('tab'), prompt: q.has('train') ? { title: 'Shoot', text: 'Hold the left mouse button, then let go.', step: 2, steps: 7, done: false } : null };
   if (q.has('chi')) st.players[3].chi = 100; else st.players[3].chi = 64; if (q.has('charge')) st.players[3].charge = .7; st.score = [2, 1]; st.phase = 'play'; st.players[3].stamina = .7; if (q.has('far')) { st.ball.p = [-20, 1, 10]; st.ball.owner = 7; }
   const f: Frame = { dt: DT, simDt: DT, time: 1, state: st, me: q.has('spec') ? -1 : 3 }; const fr = () => { st.tick++; hud.update(f, info); requestAnimationFrame(fr); }; fr(); W.__ev = (e: Partial<SimEvent>) => hud.onEvent({ key: 'k', tick: 0, ...e } as SimEvent, f);
   // cost probe: 2000 updates with moving players
