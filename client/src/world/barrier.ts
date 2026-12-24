@@ -4,7 +4,7 @@ import { GOAL_H, GOAL_HALF_W, HALF_L, HALF_W, WALL_H, type Frame, type SimEvent 
 const N = 6;
 export class Barrier {
   mesh: THREE.Mesh; private hits = Array.from({ length: N }, () => new THREE.Vector4(0, 0, 0, 99)); private pow = new Array<number>(N).fill(0); private i = 0; private wr = 0;
-  private U = { uHit: { value: this.hits }, uPow: { value: this.pow }, uCol: { value: new THREE.Color(.35, .85, 1) }, uCol2: { value: new THREE.Color(1, .78, .35) } };
+  private U = { uHit: { value: this.hits }, uPow: { value: this.pow }, uCol: { value: new THREE.Color(.06, .55, 1) }, uCol2: { value: new THREE.Color(1, .50, .08) } };
   constructor() {
     const g = new THREE.BufferGeometry(), x = HALF_L + .12, z = HALF_W + .12, h = WALL_H, P: number[] = [], C: number[] = [], I: number[] = [];
     const quad = (a: number[], b: number[], u0: number, len: number) => { const o = P.length / 3; P.push(a[0], 0, a[1], b[0], 0, b[1], b[0], h, b[1], a[0], h, a[1]); C.push(u0, 0, u0 + len, 0, u0 + len, h, u0, h); I.push(o, o + 1, o + 2, o, o + 2, o + 3); };
@@ -19,7 +19,7 @@ void main(){
   vec2 id; float h=hx(vU*1.7,id), rnd=fract(sin(dot(id,vec2(12.98,78.23)))*43758.5); float fw=fwidth(vU.x)*1.7; float line=smoothstep(.455-fw,.495,h), cell=smoothstep(.1,.5,h); vec3 c=vec3(0.);
   for(int i=0;i<${N};i++){ float t=uHit[i].w; if(t>1.6||uPow[i]<=0.) continue; float d=distance(vP,uHit[i].xyz), k=uPow[i]; float R=t*(7.+9.*k), fade=exp(-t*2.6); float ring=exp(-pow((d-R)/(.35+t*.9),2.)); float core=exp(-d*d/(.5+1.6*k+t*3.)); float spark=step(.62,fract(rnd*7.+t*1.4))*core;
     vec3 cc=mix(uCol,uCol2,k*k*.75); c+=cc*fade*k*((line*1.8+cell*.2)*(ring*.9+core*1.5)+ring*.12+spark*.35+core*core*exp(-t*9.)*2.2); }
-  float a=max(c.r,max(c.g,c.b)); if(a<.003) discard; gl_FragColor=vec4(c*1.7,1.); }` });
+  float a=max(c.r,max(c.g,c.b)); if(a<.003) discard; gl_FragColor=vec4(c*1.25,1.); }` });
     this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 20; this.mesh.visible = false; this.mesh.name = 'barrier';
   }
   hit(x: number, y: number, z: number, k: number) { const i = this.i = (this.i + 1) % N; this.hits[i].set(x, y, z, 0); this.pow[i] = Math.max(.18, Math.min(1, k)); this.mesh.visible = true; }

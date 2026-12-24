@@ -27,11 +27,13 @@ export class Screens {
     for (const s of meta) { const g = new THREE.PlaneGeometry(s.w, s.h), o = new THREE.Mesh(g, m), X = new THREE.Vector3(...s.x), Y = new THREE.Vector3(...s.y); o.matrixAutoUpdate = false; o.matrix.makeBasis(X, Y, new THREE.Vector3().crossVectors(X, Y)).setPosition(s.c[0], s.c[1], s.c[2]); o.matrixWorldNeedsUpdate = true; o.name = 'screen'; this.group.add(o); }
     this.set([0, 0], 240, ['HOME', 'AWAY'], 0);
   }
-  goal(t: number) { this.goalUntil = t + 5; this.key = ''; }
+  private by = 0; goal(t: number, team = 0) { this.by = team; this.goalUntil = t + 5; this.key = ''; }
+  private last: [[number, number], number, [string, string]] = [[0, 0], 0, ['', '']];
   set(s: [number, number], clock: number, n: [string, string], t: number) {
+    this.last[0][0] = s[0]; this.last[0][1] = s[1]; this.last[1] = clock; this.last[2] = n;
     const g = t < this.goalUntil, sec = Math.max(0, Math.ceil(clock)), k = `${s[0]}|${s[1]}|${g ? 'G' + (Math.floor(t * 3) & 1) : sec}|${n[0]}|${n[1]}`; if (k === this.key) return; this.key = k; const x = this.x, W = 1024, H = 384, P = this.pal;
     const bg = x.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#0a0d14'); bg.addColorStop(1, '#141a26'); x.fillStyle = bg; x.fillRect(0, 0, W, H); x.textAlign = 'center'; x.textBaseline = 'middle';
-    if (g) { x.fillStyle = Math.floor(t * 3) & 1 ? P.accent : '#fff'; x.fillRect(0, 0, W, H); x.fillStyle = Math.floor(t * 3) & 1 ? '#120404' : P.a; x.font = '900 300px Impact, "Arial Black", sans-serif'; x.fillText('GOAL!', W / 2, H / 2 + 16); }
+    if (g) { x.fillStyle = Math.floor(t * 3) & 1 ? P.accent : '#fff'; x.fillRect(0, 0, W, H); x.fillStyle = Math.floor(t * 3) & 1 ? '#120404' : this.by ? P.b : P.a; x.font = '900 300px Impact, "Arial Black", sans-serif'; x.fillText('GOAL!', W / 2, H / 2 + 16); }
     else {
       for (const [i, c] of [[0, P.a], [1, P.b]] as const) { const gx = i ? W - 330 : 0, lg = x.createLinearGradient(gx, 0, gx + 330, 0); lg.addColorStop(i, c); lg.addColorStop(1 - i, 'rgba(10,13,20,0)'); x.fillStyle = lg; x.fillRect(gx, 84, 330, 220); }
       x.fillStyle = P.accent; x.fillRect(0, 74, W, 5); x.fillRect(0, 306, W, 5); x.fillStyle = '#fff'; x.font = '900 230px Impact, "Arial Black", sans-serif'; x.fillText(String(s[0]), 390, 204); x.fillText(String(s[1]), 634, 204); x.fillStyle = P.accent; x.fillRect(494, 178, 36, 14); x.fillRect(494, 214, 36, 14);
@@ -39,7 +41,7 @@ export class Screens {
     }
     this.t.needsUpdate = true;
   }
-  update(t: number) { this.U.uT.value = t; }
+  update(t: number) { this.U.uT.value = t; if (this.goalUntil > 0) { this.set(this.last[0], this.last[1], this.last[2], t); if (t > this.goalUntil) this.goalUntil = 0; } }   // GOAL! blinks by itself, then the score returns
   dispose() { this.t.dispose(); }
 }
 
@@ -55,7 +57,7 @@ attribute vec4 iA; attribute vec3 iB; uniform float uT; uniform vec3 uEx; varyin
 }`,
     fragmentShader: `#include <common>
 #include <fog_pars_fragment>
-uniform vec3 uC[4]; uniform float uGain; varying vec2 v; varying float vS,vK,vP; void main(){ float tm=step(5.,v.x); vec2 u=vec2(v.x-tm*10.,v.y); vec3 a=tm<.5?uC[0]:uC[2],b=tm<.5?uC[1]:uC[3]; vec2 q=(u-.5)*vec2(1.5,1.); float d=length(q); float k=step(d,.33)*step(.2,d)+step(d,.11); k=max(k,step(abs(u.y-.5),.5)*step(.44,abs(u.y-.5))); vec3 c=mix(a,b,k); if(vP>.5) c=vec3(.25); gl_FragColor=vec4(c*vS*vK*uGain,1.);
+uniform vec3 uC[4]; uniform float uGain; varying vec2 v; varying float vS,vK,vP; void main(){ float tm=step(5.,v.x); vec2 u=vec2(v.x-tm*10.,v.y); vec3 a=tm<.5?uC[0]:uC[2],b=tm<.5?uC[1]:uC[3]; float ch=fract(u.x*2.2-abs(u.y-.5)*1.5+tm*.35); float k=step(ch,.30)*step(.12,u.x)*step(u.x,.93); k=max(k,step(.45,abs(u.y-.5))); vec3 c=mix(a,b,k); if(vP>.5) c=vec3(.25); gl_FragColor=vec4(c*vS*vK*uGain,1.);
 #include <fog_fragment>
 }` })); m.frustumCulled = false; m.name = 'flags'; return m;
 }

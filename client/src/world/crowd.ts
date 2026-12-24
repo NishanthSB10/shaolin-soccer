@@ -28,8 +28,8 @@ void main(){
   vec3 to=cameraPosition-iP; to.y=0.; vec3 toC=normalize(-vec3(iP.x,0.,iP.z)+vec3(0.,0.,1e-3)); vec3 f=normalize(mix(toC,normalize(to),.72)); vec3 rt=normalize(vec3(f.z,0.,-f.x)); float mir=r>.5?1.:-1.;
   float sway=sin(tm*2.+position.y)*.02*position.y*(1.+e*2.); vec3 p=iP+rt*(position.x*1.5*sc+sway)+vec3(0.,position.y*2.25*sc-.03+jump,0.);
   vU=vec2((col+.5+position.x*mir*.985)/16.,1.-((pose+1.-position.y*.99)*192.)/2048.); 
-  vec3 pal[8]=vec3[8](vec3(.42,.41,.38),vec3(.035,.038,.045),vec3(.13,.05,.045),vec3(.05,.07,.12),vec3(.22,.17,.09),vec3(.07,.09,.07),vec3(.20,.21,.23),vec3(.10,.07,.05)); vec3 sh=pal[int(iR.w*7.99)]; float fan=zone==1.||zone==2.?.55:.16; if(fract(iR.w*37.+r)<fan) sh=(zone==2.||(zone!=1.&&r2>.55)?uAway:uHome)*(.55+.6*r); if(zone==5.) sh=vec3(.05,.05,.06); if(zone==6.) sh=vec3(.75,.55,.02); if(zone==4.) sh=vec3(.5,.5,.52); vShirt=sh;
-  vL=iC.rgb/255.; vL=vL*vL*uLR; vRt=rt*mir; float fl=step(.9993-uFlash*.02,fract(sin(dot(vec2(floor(uT*9.),r*91.7+r2*13.),vec2(12.98,78.23)))*43758.5))*step(zone,2.5); vFl=fl; vF=vec2(position.x*1.5,position.y*2.25-1.25);
+  vec3 pal[8]=vec3[8](vec3(.42,.41,.38),vec3(.035,.038,.045),vec3(.13,.05,.045),vec3(.05,.07,.12),vec3(.22,.17,.09),vec3(.07,.09,.07),vec3(.20,.21,.23),vec3(.10,.07,.05)); vec3 sh=pal[int(iR.w*7.99)]; float fan=zone==1.||zone==2.?.55:.16; if(fract(iR.w*37.+r)<fan) sh=(zone==2.||(zone!=1.&&r2>.55)?uAway:uHome*1.25)*(.6+.6*r); if(zone==5.) sh=vec3(.05,.05,.06); if(zone==6.) sh=vec3(.75,.55,.02); if(zone==4.) sh=vec3(.5,.5,.52); vShirt=sh;
+  vL=iC.rgb/255.; vL=vL*vL*uLR; vRt=rt*mir; float fl=step(.9996-uFlash*.006,fract(sin(dot(vec2(floor(uT*9.),r*91.7+r2*13.),vec2(12.98,78.23)))*43758.5))*step(zone,2.5); vFl=fl; vF=vec2(position.x*1.5,position.y*2.25-1.25);
   vec4 mvPosition=viewMatrix*vec4(p,1.); gl_Position=projectionMatrix*mvPosition;
 #include <fog_vertex>
 }`,
@@ -43,7 +43,7 @@ void main(){ vec4 c=texture2D(uC,vU); vec2 dx=dFdx(vU*2048.),dy=dFdy(vU*2048.); 
  if(a<.45) discard; a=1.;
 #endif
  vec3 n=texture2D(uN,vU).rgb; vec3 alb=mix(c.rgb,c.rgb*vShirt*1.35,smoothstep(.3,.7,n.b)); vec3 N=normalize(vRt*(n.x*2.-1.)+vec3(0.,n.y*2.-1.,0.)+normalize(cross(vRt,vec3(0.,1.,0.)))*-.0+vec3(0.,.001,0.));
- float up=n.y*2.-1.; float li=.62+.55*max(up,0.)-.3*max(-up,0.)+.22*(n.x*2.-1.)*vRt.x; vec3 col=alb*(vL*uGain*li+uPulse); if(vFl>.5){ float d=length(vF); col+=vec3(1.,1.05,1.2)*(exp(-d*d*60.)*60.+exp(-d*d*6.)*3.); }
+ float up=n.y*2.-1.; float li=.62+.55*max(up,0.)-.3*max(-up,0.)+.22*(n.x*2.-1.)*vRt.x; vec3 col=alb*(vL*uGain*li+uPulse); if(vFl>.5){ float d=length(vF); col+=vec3(1.,1.05,1.2)*(exp(-d*d*130.)*70.+exp(-d*d*14.)*1.6); }
  gl_FragColor=vec4(col,a);
 #include <fog_fragment>
 }` });

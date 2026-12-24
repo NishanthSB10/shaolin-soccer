@@ -54,7 +54,7 @@ export class Stadium implements IStadium {
   }
   onEvent(e: SimEvent, f: Frame) {
     this.goals.onEvent(e); this.barrier.onEvent(e);
-    if (e.t === 'goal') { this.goalT = 6; this.led.uLedCol.value.set(e.team ? this.C.pal.b : this.C.pal.a); this.pulseC.set(e.team ? this.C.pal.b : this.C.pal.a); this.pulse = 1.6; this.crowd.scored(e.team); this.screens?.goal(f.time); }
+    if (e.t === 'goal') { this.goalT = 6; this.led.uLedCol.value.set(e.team ? this.C.pal.b : this.C.pal.a); this.pulseC.set(e.team ? this.C.pal.b : this.C.pal.a); this.pulse = 1.6; this.crowd.scored(e.team); this.screens?.goal(f.time, e.team); }
     else if (e.t === 'save') this.crowd.roar(.75, f.state.players[e.who]?.team ?? -1); else if (e.t === 'power') { this.crowd.roar(.85); this.pulse = Math.max(this.pulse, .35); this.pulseC.set(this.C.pal.accent); } else if (e.t === 'clash') { this.crowd.roar(1); this.pulse = Math.max(this.pulse, .5); this.pulseC.set(this.C.pal.accent); }
     else if (e.t === 'bounce' && e.on === 'post') this.crowd.roar(.7); else if (e.t === 'kick' && (e.kind === 'volley' || e.kind === 'bicycle')) this.crowd.roar(.55); else if (e.t === 'tackle' && e.heavy) this.crowd.roar(.4); else if (e.t === 'whistle' && e.kind === 'start') this.crowd.wave();
   }
