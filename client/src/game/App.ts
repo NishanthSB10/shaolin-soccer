@@ -20,7 +20,7 @@ export class App implements IApp {
   private run = 0;                                                // bumped by every start / leave: stale async work gives up
   private stadium: IStadium | null = null; private stadiumJob: Promise<unknown> = Promise.resolve(); private stadiumWant: StadiumId = 'dragon';
   private pacer = new Pacer(); private bg = new BackgroundTicker(); private lastFrame = performance.now(); private frozen = false; private hostRef: Host;
-  private menuT = 0; private menuFrame: Frame | null = null; private menuPose = new Pose(); private heroPose = new Pose(); private hero: ReturnType<IPlayers['showcase']> | null = null; private heroKey = ''; private heroSeq = 0; private heroW = new Spring(0, 5);
+  private menuT = 0; private menuFrame: Frame | null = null; private menuPose = new Pose(); private heroPose = new Pose(); private hero: ReturnType<IPlayers['showcase']> | null = null; private heroKey = ''; private heroSeq = 0; private heroW = new Spring(0, 5); private heroAt = 0.5; private heroX = new Spring(0, 7);
   private ready!: Promise<void>;
 
   constructor(canvas: HTMLCanvasElement, root: HTMLElement) {
@@ -92,12 +92,12 @@ export class App implements IApp {
     this.stadiumJob = job; return job;
   }
   async previewStadium(id: StadiumId) { this.stadiumWant = id; if (this.state !== 'menu') return; await this.useStadium(id); }
-  previewChar(c: CharId | null, team: Team) {
-    const key = c === null ? '' : `${c}:${team}`; if (key === this.heroKey) return; this.heroKey = key; const seq = ++this.heroSeq;
+  previewChar(c: CharId | null, team: Team, at = 0.5) {
+    this.heroAt = at;     const key = c === null ? '' : `${c}:${team}`; if (key === this.heroKey) return; this.heroKey = key; const seq = ++this.heroSeq;
     if (c === null) { this.dropHero(); return; }
     void this.players.load().then(() => {
       if (seq !== this.heroSeq || this.state !== 'menu') return; this.dropHero(); this.hero = this.players.showcase(c, team);
-      const o = this.hero.object; o.position.set(0, 0, 6); if (!o.parent) this.engine.scene.add(o); this.hero.play(this.heroW.x > 0.5 ? 'power' : 'idle');
+      const o = this.hero.object; o.position.set(0, 0, 6); if (!o.parent) this.engine.scene.add(o); this.hero.play('stance');
     }).catch(e => console.error('[previewChar]', e));
   }
   private dropHero() { if (!this.hero) return; this.hero.object.removeFromParent(); this.hero.dispose(); this.hero = null; }
@@ -107,7 +107,7 @@ export class App implements IApp {
     const f = this.menuFrame ??= { dt, simDt: dt, time: 0, state: menuState(), me: -1 }; f.dt = f.simDt = dt; f.time = this.menuT;
     if (this.heroW.x < 0.999) st.menuCamera(this.menuT, cam);
     const k = this.heroW.to(this.hero ? 1 : 0, dt);
-    if (k > 0.001) { this.menuPose.from(cam); const h = this.heroPose, sw = Math.sin(this.menuT * 0.35) * 0.12; h.p.set(sw * 3, 1.25, 10.1); h.lookAt(0, 0.93, 6); h.fov = 34; this.menuPose.blend(h, k).apply(cam); cam.updateMatrixWorld(); }
+    if (k > 0.001) { this.menuPose.from(cam); const h = this.heroPose, sw = Math.sin(this.menuT * 0.35) * 0.12; h.fov = 30; const side = this.heroX.to((0.5 - this.heroAt) * 2 * 4.4 * Math.tan(h.fov * Math.PI / 360) * cam.aspect, dt); h.p.set(side + sw * 2, 0.95, 10.5); h.lookAt(side, 0.68, 6); this.menuPose.blend(h, k).apply(cam); cam.updateMatrixWorld(); }
     this.hero?.update(dt); try { st.update(f, cam); this.audio.update(f, cam); } catch (e) { if (!this.menuErr) { this.menuErr = true; console.error('[menu]', e); } }
   }
   private menuErr = false;

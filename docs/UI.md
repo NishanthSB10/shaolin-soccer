@@ -2,7 +2,7 @@
 
 **Files** `client/src/ui/`: `menu.ts` (all screens), `hud.ts`, `data.ts` (labels, match record, `EndData`), `dom.ts`, `style.css`, `hud.css`. `client/src/audio/`: `index.ts` (what plays when), `engine.ts` (mixer). Art and sound builders: `tools/ui/`.
 
-**Look.** School banners, ink and silk over the live stadium. Saffron is the only action colour; jade and crimson belong to the teams; a chi colour belongs to a fighter. Ma Shan Zheng (brush) for names and moments, Mona Sans for everything else. Sizes are in `rem`, and 1 rem follows the window height, so a layout holds from 720p to 4K and ultrawide. Shapes are alpha masks (`ink('g-dragon')`) tinted by `color`.
+**Look.** One white sheet with a slanted edge on the left; the live stadium and your fighter, in a kung-fu stance, stay clear beside it. Mona Sans only (900, wide, for names). `--chi`, the chosen fighter's colour, is the only accent: the edge stripe and the one main action per screen. Selected = ink black. No glyphs, brush type or dark film over the scene. Sizes are in `rem`, and 1 rem follows the window height, so a layout holds from 720p to 4K and ultrawide. `app.previewChar(c, team, at)` places the fighter in the free space.
 
 **Menu API** `createMenu(root, app)` returns `show(screen, data?)`, `hide()`, `progress(k, label)`, `toast(msg)`, `visible`.
 Data: `end` takes `{ setup, state, me, online }`, `pause` `{ online, training }`, `loading` `{ stadium, title }`. Goals and team stats for the end screen are collected by the HUD from events, so `hud.onEvent` must see all of them.

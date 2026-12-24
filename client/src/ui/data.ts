@@ -8,7 +8,6 @@ export const POSITIONS = ['Keeper', 'Left back', 'Right back', 'Left wing', 'Rig
 /** formation spots on a card: x = 0 own goal .. 1 opponent goal, y = 0 left .. 1 right */
 export const SPOTS: [number, number][] = [[.07, .5], [.3, .24], [.3, .76], [.68, .24], [.68, .76]];
 export const LENGTHS = [120, 240, 360, 600];
-/** difficulty is a sash colour, like a training hall */
 export const LEVELS: { name: string; sash: string }[] = [{ name: 'Easy', sash: '#f4efe2' }, { name: 'Normal', sash: '#ffb02e' }, { name: 'Hard', sash: '#e0344a' }];
 export const TEAM_UI = [{ ink: '#2fcf9f', deep: '#0b6b52' }, { ink: '#ff5f70', deep: '#9c1226' }];
 export const CHAT = ['Pass!', 'Shoot!', 'Nice one!', 'Get back!', 'On me!', 'Sorry!', 'Thanks!', 'Good game!'];

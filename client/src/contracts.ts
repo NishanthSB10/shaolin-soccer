@@ -49,7 +49,7 @@ export interface IPlayers {
   create(setup: MatchSetup, scene: THREE.Scene, quality: Quality): IPlayerView[];
   setQuality?(q: Quality): void;                        // GAME calls it when the engine changes quality during a match
   /** hero turntable for the character-select screen, rendered into the engine's scene or its own */
-  showcase(char: CharId, team: Team): { object: THREE.Object3D; update(dt: number): void; play(clip: 'idle' | 'power' | 'celebrate'): void; dispose(): void };
+  showcase(char: CharId, team: Team): { object: THREE.Object3D; update(dt: number): void; play(clip: 'idle' | 'power' | 'celebrate' | 'stance'): void; dispose(): void };
 }
 
 /** vfx/ (VFX) — ball mesh + trails, chi powers, impacts, weather, decals. */
@@ -84,7 +84,7 @@ export interface IApp {
   playOffline(o: { char: CharId; team: Team; slot: number; stadium: StadiumId; duration: number; difficulty: 0 | 1 | 2; name: string }): Promise<void>;
   training(char: CharId): Promise<void>;                // free practice: unlimited chi, no clock, prompts
   net: INet; leaveMatch(): void; resume(): void;
-  previewStadium(id: StadiumId): Promise<void>; previewChar(c: CharId | null, team: Team): void;
+  previewStadium(id: StadiumId): Promise<void>; previewChar(c: CharId | null, team: Team, /** 0..1: where across the window the fighter stands */ at?: number): void;
   audio: IAudio;
   /** Real fullscreen with Esc kept inside the game where the browser allows it. Needs a user gesture; F11 does the same. */
   toggleFullscreen?(): void;
