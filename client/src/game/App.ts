@@ -141,7 +141,8 @@ export class App implements IApp {
 
   // ------------------------------------------------------------------------------------ pause, end, leave
   private action(a: Action, down: boolean) {
-    const s = this.scene; if (!down || !s || this.state !== 'match') return;
+    const s = this.scene; if (a === 'switch' && s && this.state === 'match') { s.switcher.key(down); return; }
+    if (!down || !s || this.state !== 'match') return;
     switch (a) {
       case 'pause': if (this.input.active) this.pause(); else if (!s.ended) this.resume(); break;
       case 'perf': this.perf.toggle(); break;

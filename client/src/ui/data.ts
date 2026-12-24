@@ -18,7 +18,7 @@ export const TIPS = [
 ];
 
 /** What happened in the running match, collected from sim events by the HUD and shown on the end screen. */
-export interface GoalRec { who: number; team: Team; own: boolean; speed: number; power: PowerKind; at: number }
+export interface GoalRec { name?: string; who: number; team: Team; own: boolean; speed: number; power: PowerKind; at: number }
 export const record = {
   goals: [] as GoalRec[], shots: [0, 0], steals: new Array<number>(NUM_PLAYERS).fill(0), passes: new Array<number>(NUM_PLAYERS).fill(0), powers: [0, 0], top: 0, poss: [0, 0], lastTick: 1e9,
   reset() { this.goals = []; this.shots = [0, 0]; this.steals.fill(0); this.passes.fill(0); this.powers = [0, 0]; this.top = 0; this.poss = [0, 0]; },

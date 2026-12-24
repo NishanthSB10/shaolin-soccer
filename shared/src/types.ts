@@ -141,5 +141,6 @@ export interface SlotSetup { char: CharId; name: string; bot: boolean }
 export interface MatchSetup {
   seed: number; duration: number; difficulty: Difficulty; stadium: StadiumId;
   slots: SlotSetup[];         // NUM_PLAYERS entries, index = player id
+  switching?: boolean;        // people may take over bots of their own team (default yes)
   training?: boolean;         // free practice: no clock, no kickoff resets, chi always full
 }

@@ -18,6 +18,8 @@ export class Member {
   team: Team = 0; slot = 3; char: CharId = 0; pickedChar = false; ready = false; host = false; ping = 0;
   /** in the running match: which body, and whether the client has finished loading */
   body = -1; loaded = false; afk = false;
+  /** wants to change bodies at this tick */
+  swap: { id: number; tick: number; n: number } | null = null;
   dropTimer: NodeJS.Timeout | null = null; hostTimer: NodeJS.Timeout | null = null;
   chatTimes: number[] = []; mutedUntil = 0;
   jsonBucket = new Bucket(30, 12); inBucket = new Bucket(150, 90); overflow = 0;
@@ -33,7 +35,7 @@ export class Member {
   get connected(): boolean { return this.ws !== null; }
   get id(): number { return this.team * 5 + this.slot; }
 
-  info(): LobbyPlayer { return { pid: this.pid, name: this.name, team: this.team, slot: this.slot, char: this.char, ready: this.ready, host: this.host, ping: this.ping, connected: this.connected }; }
+  info(): LobbyPlayer { return { pid: this.pid, name: this.name, team: this.team, slot: this.slot, char: this.char, ready: this.ready, host: this.host, ping: this.ping, connected: this.connected, ...(this.body >= 0 ? { body: this.body } : null) }; }
 
   resetInputs(yaw: number): void {
     for (const i of this.ring) i.seq = 0;

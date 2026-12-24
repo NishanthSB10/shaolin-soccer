@@ -4,26 +4,28 @@ import { NUM_PLAYERS, TEAM_SIZE } from './constants';
 import { AWAY_LINEUP, CHARS, DEFAULT_LINEUP } from './chars';
 import type { Act, BallState, CharId, Difficulty, MatchSetup, MatchState, Phase, PlayerInput, PlayerState, PowerKind, SimEvent, SlotSetup, StadiumId, Team, Vec3 } from './types';
 
-export const PROTOCOL = 2;
+export const PROTOCOL = 3;
 export const ROOM_CODE_LEN = 4;
 export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I / O
 export const MAX_NAME = 16;
 export const QUICK_CHAT = 8;            // chat ids 0..7
 export const RECONNECT_GRACE_MS = 60_000;
 
-export interface LobbyPlayer { pid: string; name: string; team: Team; slot: number; char: CharId; ready: boolean; host: boolean; ping: number; connected?: boolean }
-export interface LobbyState { code: string; players: LobbyPlayer[]; stadium: StadiumId; duration: number; difficulty: Difficulty; inMatch: boolean }
+export interface LobbyPlayer { pid: string; name: string; team: Team; slot: number; char: CharId; ready: boolean; host: boolean; ping: number; connected?: boolean; body?: number /* during a match: the player id driven now */ }
+export interface LobbyState { code: string; players: LobbyPlayer[]; stadium: StadiumId; duration: number; difficulty: Difficulty; inMatch: boolean; switching?: boolean }
 export type ClientMsg =
   | { t: 'create'; name: string; v: number } | { t: 'join'; code: string; name: string; v: number; token?: string } | { t: 'leave' }
   | { t: 'pick'; team?: Team; slot?: number; char?: CharId; name?: string; ready?: boolean }
-  | { t: 'opts'; stadium?: StadiumId; duration?: number; difficulty?: Difficulty } | { t: 'start' } | { t: 'again' }
+  | { t: 'opts'; stadium?: StadiumId; duration?: number; difficulty?: Difficulty; switching?: boolean } | { t: 'start' } | { t: 'again' }
   | { t: 'stop' }                              // host: end the running match, everyone back to the lobby
+  | { t: 'switch'; id: number; tick: number; n: number }   // take over a team-mate's body from `tick` on; answered by 'you'
   | { t: 'loaded' }                            // ready to play: the server waits for this (max ~20 s) before the first tick, and hands over the bot's body on a late join
   | { t: 'chat'; id: number } | { t: 'ping'; c: number; rtt?: number };
 export type ErrorCode = 'not_found' | 'full' | 'version' | 'rate' | 'bad' | 'not_host' | 'muted' | 'replaced' | 'busy' | 'slot_taken';
 export type ServerMsg =
   | { t: 'joined'; pid: string; token: string; lobby: LobbyState } | { t: 'lobby'; lobby: LobbyState } | { t: 'error'; code: ErrorCode; msg: string }
   | { t: 'match'; setup: MatchSetup; you: number; state: MatchState }
+  | { t: 'you'; id: number; n: number }        // the body you drive after switch request n (the old one if it was refused)
   | { t: 'slot'; id: number; bot: boolean; name: string } | { t: 'chat'; id: number; who: number } | { t: 'pong'; c: number; s: number } | { t: 'over' };
 
 /** Ten slots from the humans present: bots take the rest of each team's line-up without doubling a human's character. Offline and online. */

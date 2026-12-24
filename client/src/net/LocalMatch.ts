@@ -1,4 +1,4 @@
-import { BotBrain, DT, Match, cloneState, type MatchSetup, type MatchState, type PlayerInput, type SimEvent } from '@ds/shared';
+import { BotBrain, CHARS, DT, Match, canTake, cloneState, switchPhase, type MatchSetup, type MatchState, type PlayerInput, type SimEvent } from '@ds/shared';
 import type { IMatchSession, SessionStats } from '../contracts';
 import { blankInput, copyInto, interpolate } from './state';
 
@@ -55,6 +55,13 @@ export class LocalMatch implements IMatchSession {
     }
     interpolate(this.view, this.prev, this.match.state, this.alpha);
     return ev;
+  }
+
+  switchTo(id: number): boolean {
+    const s = this.match.state, o = this.me, S = this.setup.slots; if (this.setup.switching === false || this.opts.noBots || !switchPhase(s) || !canTake(s, o, id)) return false;
+    for (const q of [s, this.prev, this.view]) { q.players[o].bot = true; q.players[id].bot = false; }
+    const name = S[o].name; S[o].bot = true; S[o].name = CHARS[S[o].char].name; S[id].bot = false; S[id].name = name;
+    this.inputs[o] = undefined; this.me = id; this.ids = S.flatMap((x, i) => (x.bot && i !== id ? [i] : [])); return true;
   }
 
   dispose(): void { this.paused = true; }

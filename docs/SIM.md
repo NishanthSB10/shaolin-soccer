@@ -34,6 +34,10 @@ Defence costs 60, instant: dash .42 s · leap ≤ 1 s · iron stance 1.5 s · ti
 (`players[who].actVar === 1`). `dodge` = start of a skill move. `tackle.hit` −1 = missed. `steal` also covers interceptions of passes. `save` = keeper stopped a real shot (`caught`), `clash` = power stopped by a body power or by gloves.
 `bounce` on `player` may be a chest, iron stance or palm; on `wall` may also be a knocked-out player. `shock` = quake stomp, star slam. `goal.who` = scorer (own: the unlucky one). `ball.shotT > 0` = an on-target shot is live, `passTo` = intended receiver.
 
+## Switching
+`sim/switching.ts`, pure functions on the state: `bestSwitch` (defence: soonest to stop the ball, goal side; attack: carrier, then where you look), `lookSwitch`, `AutoSwitcher` (`off`, `assist` = follow own
+passes, `full` = also the best placed). The key, the hold-to-choose marker and "never while busy" live in `client/src/game/Switcher.ts`; the camera glide is `CameraRig.handover`.
+
 ## Tunables
 `MOVE`, `DRIBBLE`, `KICK`, `KEEPER`, `SHOT`, `PALM`, `POWER_COST`, `TUNE_BALL`, `FLOW`; chi rewards are the `giveChi` calls.
 `npx tsx --test shared/test/*.test.ts` tests; `npx tsx shared/test/analyse.ts [matches] [seconds] [difficulty] [first seed]` plays bot matches and prints shots, saves, possession and power conversion.

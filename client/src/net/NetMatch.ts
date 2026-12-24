@@ -1,4 +1,4 @@
-import { BALL_R, DT, Match, NUM_PLAYERS, TICK_RATE, cloneState, decodeSnapshot, encodeInputs, quantizeInput, type MatchSetup, type MatchState, type PlayerInput, type SimEvent, type Snapshot } from '@ds/shared';
+import { BALL_R, DT, Match, NUM_PLAYERS, TICK_RATE, canTake, cloneState, decodeSnapshot, encodeInputs, quantizeInput, switchPhase, type MatchSetup, type MatchState, type PlayerInput, type SimEvent, type Snapshot } from '@ds/shared';
 import type { IMatchSession, SessionStats } from '../contracts';
 import { EventFilter } from './EventFilter';
 import { blankInput, copyInput, copyInto, interpolate, wrap } from './state';
@@ -9,7 +9,7 @@ const MARGIN = 0.8;          // spare input ticks we want the server to hold whe
 const QUANT = 0.15;          // share of input packets allowed to arrive later than that
 const now = () => performance.now();
 
-export interface NetLink { sendBinary(b: Uint8Array): void; loaded(): void; readonly rtt: number }
+export interface NetLink { sendBinary(b: Uint8Array): void; loaded(): void; switchTo?(id: number, tick: number, n: number): void; readonly rtt: number }
 
 /** Online match. The local Match runs ahead of the server by about one round trip: our own inputs act at once, everybody else keeps doing
  *  what the last snapshot said. Each snapshot rolls the state back and re-simulates up to the present; the visible correction is hidden by
@@ -28,7 +28,7 @@ export class NetMatch implements IMatchSession {
   onSlots: (() => void) | null = null;
 
   private match: Match;
-  private ring: MatchState[]; private mine: PlayerInput[] = Array.from({ length: RING }, blankInput); private shiftAt = new Float64Array(RING);
+  private ring: MatchState[]; private mine: PlayerInput[] = Array.from({ length: RING }, blankInput); private shiftAt = new Float64Array(RING); private bodyAt = new Int8Array(RING); private swN = 0;
   private inputs: PlayerInput[] = Array.from({ length: NUM_PLAYERS }, blankInput);
   private tick = 0;
   private snaps: [Snapshot, Snapshot]; private which = 0; private pending: Snapshot | null = null; private gotSnap = false;
@@ -50,7 +50,7 @@ export class NetMatch implements IMatchSession {
 
   /** The tick after a reconnect: same match, continue without a scene reload. */
   resync(setup: MatchSetup, me: number, state: MatchState): void {
-    this.me = me; setup.slots.forEach((s, i) => Object.assign(this.setup.slots[i], s));
+    this.me = me; this.swN++; setup.slots.forEach((s, i) => Object.assign(this.setup.slots[i], s));
     copyInto(this.match.state, state); this.gotSnap = false; this.pending = null; this.sentLoaded = false; this.margins.length = 0; this.lastRecv = now();
   }
 
@@ -110,13 +110,13 @@ export class NetMatch implements IMatchSession {
 
   private predict(sample: (out: PlayerInput, tick: number) => void, ev: SimEvent[]): void {
     const T = this.tick + 1, i = this.mine[T & (RING - 1)], last = this.mine[this.tick & (RING - 1)];
-    copyInput(i, last); if (this.me >= 0) sample(i, T); quantizeInput(i); i.seq = T; this.shiftAt[T & (RING - 1)] = this.shift;
+    copyInput(i, last); if (this.me >= 0) sample(i, T); quantizeInput(i); i.seq = T; this.bodyAt[T & (RING - 1)] = this.me; this.shiftAt[T & (RING - 1)] = this.shift;
     this.step(T, true, ev);
   }
 
   private step(T: number, fresh: boolean, ev: SimEvent[]): void {
     const own = this.mine[T & (RING - 1)];
-    if (this.me >= 0 && own.seq === T) copyInput(this.inputs[this.me], own);
+    const body = this.bodyAt[T & (RING - 1)]; if (this.me >= 0 && own.seq === T && body >= 0) copyInput(this.inputs[body], own);      // the body we drove at that tick
     const e = this.match.step(this.inputs);
     for (let k = 0; k < e.length; k++) if (this.filter.predicted(e[k], fresh)) ev.push(e[k]);
     copyInto(this.ring[T & (RING - 1)], this.match.state); this.tick = T;
@@ -148,6 +148,19 @@ export class NetMatch implements IMatchSession {
     this.offBall[0] += dx; this.offBall[1] += dy; this.offBall[2] += dz; if (Math.hypot(this.offBall[0], this.offBall[1], this.offBall[2]) > 8) this.offBall.fill(0);
     this.stats.resim = to - T; this.stats.resimMs = now() - t0; this.stats.errMe = errMe; this.stats.errBall = errBall;
     if (same) this.onCorrection?.(errMe, errBall, this.tick);
+  }
+
+  /** Predicted: our next tick already drives the new body. The server swaps at the same tick and confirms (or refuses) with 'you'. */
+  switchTo(id: number): boolean {
+    const s = this.cur, o = this.me; if (this.setup.switching === false || !this.gotSnap || !this.link.switchTo || !switchPhase(s) || !canTake(s, o, id)) return false;
+    this.link.switchTo(id, this.tick + 1, ++this.swN); this.take(id); return true;
+  }
+  /** the server's word on request n; an answer to an older request no longer matters */
+  onYou(id: number, n: number): void { if (n === this.swN && id !== this.me) this.take(id); }
+  private take(id: number): void {
+    const o = this.me; for (const q of [this.cur, this.match.state, this.view]) { if (o >= 0) q.players[o].bot = true; q.players[id].bot = false; }
+    if (o >= 0) { const i = this.inputs[o]; i.btn = 0; i.curl = 0; }                      // the bot does not finish what we were pressing
+    this.me = id;
   }
 
   private send(): void {

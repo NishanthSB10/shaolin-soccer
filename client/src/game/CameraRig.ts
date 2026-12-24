@@ -18,6 +18,8 @@ export class CameraRig {
   /** the local player's head must be hidden */
   headHidden = true;
   zoom = 1;
+  /** the body we are gliding out of (its head stays hidden while the lens is inside), -1 = none */
+  leaving = -1; leavingHidden = false;
   /** Set on hard cuts, so that tests can tell a cut from a hiccup. */
   cuts = 0;
 
@@ -34,10 +36,14 @@ export class CameraRig {
   private lastX = 0; private lastZ = 0; private fresh = true;
   private eye = new THREE.Vector3(); private tmp = new THREE.Vector3(); private ray = new THREE.Vector3(); private e = new THREE.Euler();
 
+  private gFrom = new Pose(); private gTo = new Pose(); private gT = 1; private gDur = 0; private wayG = { d: NaN };
   constructor(private engine: IEngine, private input: Input, private settings: () => Settings) {}
 
+  /** You take over another body: glide from the picture on screen into the new pair of eyes. */
+  handover(from: number) { this.gFrom.copy(this.raw); this.gT = 0; this.gDur = 0; this.wayG.d = NaN; this.leaving = from; this.leavingHidden = this.headHidden; this.fresh = true; this.drib.set(0); this.dribHold = 0; if (this.kind === 'fall' || this.kind === 'power') this.kind = 'none'; }
+
   /** Call when a match starts. */
-  reset(mode: CamMode, me: number) { this.mode = me < 0 ? 'wide' : mode; this.wideT = this.mode === 'wide' ? 1 : 0; this.input.wide = this.mode === 'wide'; this.fresh = true; this.wideInit = false; this.kind = 'none'; this.cineW = 0; this.skipped = false; }
+  reset(mode: CamMode, me: number) { this.mode = me < 0 ? 'wide' : mode; this.wideT = this.mode === 'wide' ? 1 : 0; this.input.wide = this.mode === 'wide'; this.fresh = true; this.gT = 1; this.leaving = -1; this.wideInit = false; this.kind = 'none'; this.cineW = 0; this.skipped = false; }
   setMode(m: CamMode, me: number) {
     if (me < 0) m = 'wide'; if (m === this.mode) return; this.mode = m; const inp = this.input;
     if (m === 'first') { inp.wide = false; inp.yaw = this.fpYaw = this.wideT >= 1 ? inp.yaw : this.fpYaw; inp.pitch = this.fpPitch = 0; }
@@ -112,6 +118,10 @@ export class CameraRig {
     const w = this.wideT * this.wideT * this.wideT * (this.wideT * (this.wideT * 6 - 15) + 10), out = this.out;
     if (me) out.copy(this.fp).blend(this.wd, w, this.wayW); else out.copy(this.wd);
     if (this.wideT >= 1) { this.fpYaw = inp.yaw; this.fpPitch = 0; }
+    if (this.gT < 1) {                                            // changing bodies: quick for a near team-mate, never slower than 0.36 s
+      if (!this.gDur) this.gDur = this.wideT >= 1 ? 0.001 : clamp(0.2 + this.gFrom.p.distanceTo(out.p) * 0.006, 0.22, 0.36);
+      this.gT = Math.min(1, this.gT + dt / this.gDur); const t = this.gT, k = t * t * t * (t * (t * 6 - 15) + 10); this.gTo.copy(out); out.copy(this.gFrom).blend(this.gTo, k, this.wayG);
+    }
 
     // ------------------------------------------------ cinematics
     this.cine(f, dt, views);
@@ -124,6 +134,7 @@ export class CameraRig {
     if (cam.position.y < 0.12) cam.position.y = 0.12;
     cam.updateMatrixWorld();
     this.headHidden = me !== null && cam.position.distanceTo(this.eye) < 0.75;
+    if (this.leaving >= 0) { this.leavingHidden = cam.position.distanceTo(views[this.leaving].eye(this.tmp)) < 0.75; if (this.gT >= 1 && !this.leavingHidden) this.leaving = -1; }
 
     if (this.mode === 'wide') { this.aim[0] = inp.curX; this.aim[1] = inp.curY; }
     else if (me) {                                                // where the un-dipped aim direction lands on screen

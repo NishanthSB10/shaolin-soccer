@@ -24,7 +24,7 @@ export class NetClient implements INet {
     let st: Store | null = opts.store ?? null; if (opts.store === undefined) try { st = (globalThis as { sessionStorage?: Storage }).sessionStorage ?? null; } catch { /* blocked */ }
     this.store = st;
     try { this.seat = JSON.parse(st?.getItem(KEY) ?? 'null'); } catch { /* damaged */ }
-    const self = this; this.link = { sendBinary: b => this.raw(b), loaded: () => this.send({ t: 'loaded' }), get rtt() { return self.ping; } };
+    const self = this; this.link = { sendBinary: b => this.raw(b), loaded: () => this.send({ t: 'loaded' }), switchTo: (id, tick, n) => this.send({ t: 'switch', id, tick, n }), get rtt() { return self.ping; } };
     const w = globalThis as { addEventListener?: typeof addEventListener };
     w.addEventListener?.('online', () => { if (this.status === 'lost') this.reconnect(0); });
   }
@@ -130,10 +130,10 @@ export class NetClient implements INet {
   /** Tests: cut the cable. */
   debugDrop(): void { const w = this.ws; if (w) { w.onclose = null; w.close(); this.gone(); } }
 
-  /** Names follow from the lobby (seats are locked during a match), so they too survive a lost 'slot' message. */
+  /** Names follow from the lobby (it knows who drives which body), so they too survive a lost 'slot' message. */
   private names(): void {
     const n = this.match, L = this.lobby; if (!n || !L) return;
-    n.setup.slots.forEach((o, i) => { const p = L.players.find(q => q.team * TEAM_SIZE + q.slot === i); if (p) { if (!o.bot || p.connected === false) o.name = p.name; } else if (o.bot) o.name = CHARS[o.char].name; });
+    n.setup.slots.forEach((o, i) => { const p = L.players.find(q => (q.body ?? q.team * TEAM_SIZE + q.slot) === i); if (p) { if (!o.bot || p.connected === false) o.name = p.name; } else if (o.bot) o.name = CHARS[o.char].name; });
   }
   private incoming(d: unknown): void {
     this.lastRecv = performance.now();
@@ -153,6 +153,7 @@ export class NetClient implements INet {
         old?.dispose(); const n = this.match = new NetMatch(m.setup, m.you, m.state, this.link); n.onSlots = () => { this.names(); this.tell(); }; this.set('match'); for (const f of [...this.starts]) f(n); return;
       }
       case 'slot': { const s = this.match?.setup.slots[m.id]; if (s) { s.bot = m.bot; s.name = m.name; this.tell(); } return; }
+      case 'you': this.match?.onYou(m.id, m.n); return;
       case 'chat': for (const f of [...this.chats]) f(m.id, m.who); return;
       case 'over': this.endMatch(); this.set('lobby'); return;
       case 'error': {

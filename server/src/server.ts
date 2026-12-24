@@ -119,6 +119,7 @@ export function startServer(opts: ServerOptions = {}): Promise<RunningServer> {
     switch (j.t) {
       case 'leave': leave(c, m); return;
       case 'loaded': room.onLoaded(m); return;
+      case 'switch': { const id = int(j.id, 0, 9), tick = int(j.tick, 0, 2 ** 31), n = int(j.n, 0, 2 ** 31); if (id === null || tick === null || n === null) { strike(c); return; } room.requestSwitch(m, id, tick, n); return; }
       case 'pick': {
         if (typeof j.name === 'string') { m.name = cleanName(j.name); room.changed(); }
         if (typeof j.ready === 'boolean') { m.ready = j.ready; room.changed(); }
@@ -131,7 +132,7 @@ export function startServer(opts: ServerOptions = {}): Promise<RunningServer> {
         if (!m.host) { m.send({ t: 'error', code: 'not_host', msg: 'Only the host can do that.' }); return; }
         if (j.t === 'opts') {
           if (STADIUMS.includes(j.stadium as StadiumId)) room.stadium = j.stadium as StadiumId;
-          room.duration = int(j.duration, 60, 1200) ?? room.duration; room.difficulty = (int(j.difficulty, 0, 2) as Difficulty | null) ?? room.difficulty; room.changed();
+          room.duration = int(j.duration, 60, 1200) ?? room.duration; room.difficulty = (int(j.difficulty, 0, 2) as Difficulty | null) ?? room.difficulty; if (typeof j.switching === 'boolean') room.switching = j.switching; room.changed();
         } else if (j.t === 'stop') room.stop();
         else if (room.ended) room.start();
         return;

@@ -73,6 +73,7 @@ export interface IHud { show(on: boolean): void; update(f: Frame, h: HudInfo): v
 export interface HudInfo { camMode: CamMode; chargeCurl: number; passTarget: number; names: string[]; ping: number; online: boolean; camera: THREE.PerspectiveCamera; spectating: boolean;
   /** Where the crosshair belongs, NDC (-1..1, y up). First person: usually 0,0 but moves up while the dribble view looks down. Wide: the mouse cursor. */
   aim?: [number, number];
+  switchTo?: number; switchHold?: boolean;              // team-mate marked for the switch key (-1 none); the key is held (you are choosing)
   scoreboard?: boolean;                                 // scoreboard key is held
   cinematic?: boolean;                                  // a cinematic camera is running: hide crosshair / meters
   prompt?: HudPrompt | null }                           // training mode instruction (GAME also draws a fallback panel unless hud.drawsPrompts)
@@ -116,6 +117,8 @@ export interface IMatchSession {
   /** Runs 0..n sim ticks. `sample` fills the local input once per tick (mx, mz, yaw, pitch, btn, curl; seq is ours).
    *  Returns the events to play this frame, each exactly once (reused array). dt = real seconds. */
   advance(dt: number, sample: (out: PlayerInput, tick: number) => void): SimEvent[];
+  /** Take over a bot of your own team; a bot takes the body you leave. Acts at once (online: predicted, the server may undo it, then `me` changes back). false = not possible */
+  switchTo(id: number): boolean;
   paused: boolean;                                      // offline only; ignored online
   readonly stats: SessionStats;
   dispose(): void;                                      // offline: frees; online: leaves the match view (net.leave() leaves the room)
@@ -131,6 +134,7 @@ export interface Settings {
   name: string; quality: Quality | 'auto'; cam: CamMode; fov: number; sens: number; invertY: boolean; toggleSprint: boolean;
   headBob: number; shake: number; showFps: boolean; vol: { master: number; sfx: number; crowd: number; music: number };
   keys: Record<string, string>;                         // action -> KeyboardEvent.code or 'Mouse0'..; see game/bindings.ts (ACTIONS, DEFAULT_KEYS, keyLabel)
+  switchFirst?: 'off' | 'assist' | 'full'; switchWide?: 'off' | 'assist' | 'full';   // automatic change of player per camera (default assist / full)
   cinematics?: boolean;                                 // short third-person moments on power, goals, knockdowns (default true)
   dribbleView?: number;                                 // 0..1 how much the view dips towards the ball at your feet (default 0.6)
   padSens?: number; padInvertY?: boolean;               // gamepad look (default 1, false)

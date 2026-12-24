@@ -48,6 +48,11 @@ Match flow
 3. When `view.phase` is `end`, show the result; after 20 s, or when the host says `stop`, `onMatchEnd` fires and the lobby is back.
 4. `session.stats.stalled`: show a small connection icon. A hidden tab is played by a bot after 5 s and handed back when it returns.
 
+## Switching players
+`session.switchTo(id)` takes over a bot of your own team, never a person, an opponent or while the host has it off (`opts.switching`). `me` changes at once; `players[].bot` follows from the
+next tick. Online the client asks for a tick (`{t:'switch',id,tick,n}`), the server swaps exactly there and answers `{t:'you',id,n}`; when two friends want one bot the first wins and the other
+is put back. A member's `body` can differ from the seat (`slot`); rejoining returns to the body, a newcomer whose seat is taken gets a free bot. Names travel with people, chi stays with bodies.
+
 ## How it works
 - Server: 60 Hz `Match` + `BotBrain`, woken 30 times a second (2 ticks, 1 binary snapshot of ~0.5 KB).
 - Client: simulates ahead by about one round trip with its own inputs; everyone else keeps their last known input. Inputs carry the tick they are meant for. The server reports how early they arrive and the client's clock runs up to 6 % faster or slower to keep them just in time.

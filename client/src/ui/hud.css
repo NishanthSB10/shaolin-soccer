@@ -46,3 +46,6 @@
 .hud .banner > .ink, .pw .st { -webkit-mask: none; mask: none; clip-path: polygon(3rem 0, 100% 0, calc(100% - 3rem) 100%, 0 100%); }
 .hud .banner { height: 10rem; } .hud .banner h2 { text-shadow: none; } .banner.go > .ink { animation: plate .45s var(--out) both; } @keyframes plate { from { transform: scaleX(0); } }
 .pw { width: 30rem; height: 5.4rem; padding-left: 4rem; } .pw .st { background: var(--chi); inset: 0 -6rem 0 0; } .pw h2 { color: #10151c; text-shadow: none; } .pw > .ink:first-child { display: none; }
+.swm { white-space: nowrap; } .swm .key { position: absolute; transform: translate(-50%, -100%); background: rgba(9, 24, 30, .82); text-shadow: none; } .swm.pick .key { background: var(--rice); color: #10151c; transform: translate(-50%, -100%) scale(1.3); transform-origin: 50% 100%; }
+.mename { margin-top: .55rem; text-align: center; font-weight: 750; font-size: 1rem; white-space: nowrap; }
+.nowp { position: absolute; left: 50%; bottom: 7.4rem; transform: translateX(-50%); font-size: 1.15rem; font-weight: 600; opacity: 0; white-space: nowrap; } .nowp b { font-weight: 800; } .nowp.go { animation: nowp 1.7s both; } @keyframes nowp { 0% { opacity: 0; } 10%, 75% { opacity: 1; } 100% { opacity: 0; } }

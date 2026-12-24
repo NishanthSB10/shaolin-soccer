@@ -1,5 +1,5 @@
 import {
-  AWAY_LINEUP, BotBrain, CHARS, DEFAULT_LINEUP, DT, MAX_INPUTS, Match, NUM_PLAYERS, TEAM_SIZE, encodeSnapshot, makeSlots, patchSnapshot,
+  AWAY_LINEUP, BotBrain, CHARS, DEFAULT_LINEUP, DT, MAX_INPUTS, Match, NUM_PLAYERS, TEAM_SIZE, canTake, encodeSnapshot, makeSlots, patchSnapshot, switchPhase,
   type CharId, type Difficulty, type LobbyState, type MatchSetup, type PlayerInput, type ServerMsg, type SimEvent, type StadiumId, type Team,
 } from '@ds/shared';
 import { FRAME_HEAD, type Member } from './member';
@@ -12,7 +12,7 @@ export interface RoomStats { ticks: number; simMs: number; botMs: number; encMs:
 
 export class Room {
   members: Member[] = [];
-  stadium: StadiumId = 'dragon'; duration = 240; difficulty: Difficulty = 1;
+  stadium: StadiumId = 'dragon'; duration = 240; difficulty: Difficulty = 1; switching = true;
   match: Match | null = null; setup: MatchSetup | null = null;
   readonly stats: RoomStats = { ticks: 0, simMs: 0, botMs: 0, encMs: 0, snaps: 0, snapBytes: 0, maxSnap: 0, dropped: 0 };
   private brain: BotBrain | null = null;
@@ -26,7 +26,7 @@ export class Room {
   constructor(readonly code: string, private onEmpty: (r: Room) => void, private log: (...a: unknown[]) => void) {}
 
   get host(): Member | undefined { return this.members.find(m => m.host); }
-  lobby(): LobbyState { return { code: this.code, players: this.members.map(m => m.info()), stadium: this.stadium, duration: this.duration, difficulty: this.difficulty, inMatch: !!this.match }; }
+  lobby(): LobbyState { return { code: this.code, players: this.members.map(m => m.info()), stadium: this.stadium, duration: this.duration, difficulty: this.difficulty, inMatch: !!this.match, switching: this.switching }; }
   broadcast(m: ServerMsg): void { const s = JSON.stringify(m); for (const p of this.members) p.sendRaw(s); }
   /** Coalesces changes of one event-loop turn into one lobby message. */
   changed(): void {
@@ -52,8 +52,10 @@ export class Room {
   /** After 'joined': bring a newcomer or a returning player into the running match. */
   enter(m: Member): void {
     if (!this.match || !this.setup) return;
-    if (m.body < 0) { const id = m.id; if (this.driver[id] && this.driver[id] !== m) return; m.body = id; }
-    m.loaded = false; this.setBot(m.body, true);
+    if (m.body < 0) {                                                    // the seat, or (somebody switched into it) another free body of the team, the keeper last
+      const base = m.team * TEAM_SIZE, free = [m.id, base + 1, base + 2, base + 3, base + 4, base].find(i => !this.members.some(q => q !== m && q.body === i)); if (free === undefined) return; m.body = free;
+    }
+    m.loaded = false; m.swap = null; this.setBot(m.body, true);
     m.send({ t: 'match', setup: this.setup, you: m.body, state: this.match.state });
   }
 
@@ -62,6 +64,19 @@ export class Room {
     if (!this.match || m.body < 0 || m.loaded) return;
     m.loaded = true; m.afk = false; m.resetInputs(this.match.state.players[m.body].yaw);
     this.driver[m.body] = m; this.setBot(m.body, false);
+  }
+
+  /** From tick `tick` on the member drives body `id`. Applied by run(), so that no input lands in the wrong body. */
+  requestSwitch(m: Member, id: number, tick: number, n: number): void {
+    if (!this.match || !m.loaded) { m.send({ t: 'you', id: m.body, n }); return; }
+    m.swap = { id, tick: Math.min(tick, this.match.state.tick + 60), n };
+  }
+  private applySwap(m: Member): void {
+    const w = m.swap!, s = this.match!.state, old = m.body; m.swap = null;
+    if (this.switching && m.loaded && switchPhase(s) && canTake(s, old, w.id) && !this.members.some(q => q.body === w.id)) {
+      m.body = w.id; this.setBot(old, true); this.inputs[old] = undefined; this.driver[w.id] = m; this.setBot(w.id, false); this.changed();
+    }
+    m.send({ t: 'you', id: m.body, n: w.n });
   }
 
   private setBot(id: number, bot: boolean): void {
@@ -111,10 +126,10 @@ export class Room {
 
   start(): void {
     const seed = (Math.random() * 0xffffffff) >>> 0, here = this.members.filter(m => m.connected);
-    this.setup = { seed, duration: this.duration, difficulty: this.difficulty, stadium: this.stadium, slots: makeSlots(here) };
+    this.setup = { seed, duration: this.duration, difficulty: this.difficulty, stadium: this.stadium, switching: this.switching, slots: makeSlots(here) };
     this.match = new Match(this.setup); this.brain = new BotBrain(seed, this.difficulty);
     this.driver.fill(null); this.inputs.fill(undefined); this.evs.length = 0; this.running = false; this.startBy = performance.now() + LOAD_WAIT_MS;
-    for (const m of this.members) { m.ready = false; m.loaded = false; m.afk = false; m.body = m.connected ? m.id : -1; if (m.body >= 0) m.resetInputs(this.match.state.players[m.body].yaw); }
+    for (const m of this.members) { m.ready = false; m.loaded = false; m.afk = false; m.swap = null; m.body = m.connected ? m.id : -1; if (m.body >= 0) m.resetInputs(this.match.state.players[m.body].yaw); }
     this.botIds = this.match.state.players.filter(p => p.bot).map(p => p.id);
     this.log(`room ${this.code}: match, ${here.length} human(s), ${this.stadium}, ${this.duration}s, difficulty ${this.difficulty}`);
     for (const m of here) m.send({ t: 'match', setup: this.setup, you: m.body, state: this.match.state });
@@ -144,6 +159,7 @@ export class Room {
     if (n <= 0) return;
     const s = match.state;
     for (; n > 0; n--) {
+      for (const m of this.members) if (m.swap && m.swap.tick <= s.tick + 1) this.applySwap(m);
       const t0 = performance.now();
       if (this.botIds.length) this.brain.think(s, this.botIds, this.inputs);
       const t1 = performance.now();

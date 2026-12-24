@@ -9,7 +9,7 @@ const N = ACTIONS.length, SIM: [number, number][] = [[ID.shoot, BTN.SHOOT], [ID.
 export const PITCH_MAX = 1.45;
 const LOOK = 0.0022;                                              // radians per mouse count at sensitivity 1
 // standard gamepad mapping -> action
-const PAD: [number, Action][] = [[7, 'shoot'], [5, 'pass'], [4, 'lob'], [0, 'jump'], [6, 'sprint'], [1, 'tackle'], [2, 'skill'], [3, 'power'], [11, 'focus'], [8, 'camera'], [12, 'chat1'], [15, 'chat2'], [13, 'chat3'], [14, 'chat4'], [9, 'pause']];
+const PAD: [number, Action][] = [[7, 'shoot'], [5, 'pass'], [4, 'switch'], [11, 'lob'], [0, 'jump'], [6, 'sprint'], [1, 'tackle'], [2, 'skill'], [3, 'power'], [10, 'focus'], [8, 'camera'], [12, 'chat1'], [15, 'chat2'], [13, 'chat3'], [14, 'chat4'], [9, 'pause']];
 
 export class Input {
   yaw = 0; pitch = 0;

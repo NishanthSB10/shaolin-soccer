@@ -7,12 +7,15 @@ import { CameraRig } from './CameraRig';
 import type { Input } from './Input';
 import type { Overlay } from './Overlay';
 import type { Perf } from './Perf';
+import { Switcher } from './Switcher';
 import type { Training } from './Training';
 
 export interface Host { engine: IEngine; input: Input; hud: IHud; audio: IAudio; players: IPlayers; overlay: Overlay; perf: Perf; settings: Settings; onEnd(s: MatchState): void }
 export type LoadStep = (k: number, label: string) => void;
 
 export class MatchScene {
+  readonly switcher = new Switcher(); /** bodies changed so far (tests) */ switches = 0;
+  private lastMe = -1;
   readonly rig: CameraRig; readonly frame: Frame; readonly info: HudInfo;
   views: IPlayerView[] = []; fx!: IVfx;
   override: Partial<PlayerInput> | null = null;                   // tests: __dbg.setInput
@@ -50,7 +53,7 @@ export class MatchScene {
   private start() {
     const { input, settings } = this.h, s = this.session, me = s.me >= 0 ? s.view.players[s.me] : null;
     if (me) { input.yaw = me.yaw; input.pitch = 0; }
-    this.rig.reset(settings.cam, s.me);
+    this.rig.reset(settings.cam, s.me); this.switcher.reset(); this.lastMe = s.me;
     if (this.training) this.training.onPlace = yaw => { input.yaw = yaw; input.pitch = 0; };
   }
   /** Kick-off: hand over the controls. */
@@ -71,7 +74,7 @@ export class MatchScene {
     try { this.stadium.onEvent(e, f); } catch (x) { this.bad('stadium.onEvent', x); }
     try { h.hud.onEvent(e, f); } catch (x) { this.bad('hud.onEvent', x); }
     try { h.audio.onEvent(e, f); } catch (x) { this.bad('audio.onEvent', x); }
-    this.rig.onEvent(e, f); this.training?.onEvent(e); this.feel(e);
+    this.rig.onEvent(e, f); this.switcher.onEvent(e, f); this.training?.onEvent(e); this.feel(e);
     if (e.t === 'goal') h.audio.music('goal'); else if (e.t === 'phase') { if (e.phase === 'end') h.audio.music('end'); else if (e.phase === 'kickoff' || e.phase === 'play') h.audio.music('match'); }
   }
 
@@ -81,18 +84,31 @@ export class MatchScene {
     else if (e.t === 'powerup' && e.who === me) i.rumble(0.2, 0.7, 500); else if (e.t === 'power' && e.who === me) i.rumble(1, 0.8, 320); else if (e.t === 'goal') i.rumble(0.6, 0.6, 500); else if (e.t === 'land' && e.who === me && e.speed > 6) i.rumble(0.4, 0.1, 90);
   }
 
+  /** Take over a team-mate now. */
+  switchTo(id: number, auto = false): boolean { const s = this.session; if (this.training || !s.switchTo(id)) return false; this.changedBody(auto); this.h.audio.ui('tick'); return true; }
+  /** `session.me` is somebody else now (our wish, or the server undid it): carry the eyes, the look and the names over. */
+  private changedBody(auto: boolean) {
+    const s = this.session, from = this.lastMe, me = s.me; this.lastMe = me; if (me < 0 || me === from) return; const st = s.view, p = st.players[me], b = st.ball, i = this.h.input; this.switches++;
+    if (this.rig.mode === 'first') {                                                              // look at the ball; with the ball at your feet keep looking where he looked
+      const dx = b.p[0] - p.p[0], dz = b.p[2] - p.p[2]; i.yaw = b.owner === me || Math.hypot(dx, dz) < 1.2 ? p.yaw : Math.atan2(dx, dz); i.pitch = b.owner === me ? 0 : Math.max(-0.12, Math.min(0.5, Math.atan2(b.p[1] - p.p[1] - 1.6, Math.hypot(dx, dz) + 0.1)));
+    }
+    this.rig.handover(from); this.switcher.done(from, auto); const sl = s.setup.slots; for (let k = 0; k < sl.length; k++) this.info.names[k] = sl[k].name;
+  }
+
   /** Simulate and update every system for one displayed frame, without drawing. */
   advance(dt: number, silent = false) {
     const { engine: E, input, hud, audio, settings: S, overlay } = this.h, s = this.session, f = this.frame, t0 = performance.now();
     if (!silent) input.pollPad(dt);
+    if (!silent && !this.paused && !this.training && s.me >= 0) { const t = this.switcher.update(s.view, s.me, dt, S, this.rig.mode, input.yaw, this.lastInput.btn, this.rig.aim, E.camera, this.rig.cinematic); if (t >= 0) { const wish = !this.switcher.autoPick; this.switchTo(t, !wish); } }
     const ev = silent || this.paused ? NONE : s.advance(dt, this.sampler); this.simMs = performance.now() - t0;
+    if (s.me !== this.lastMe && !silent) this.changedBody(true);
     const st = s.view, me = s.me; f.state = st; f.me = me; f.dt = this.paused ? 0 : dt; f.simDt = f.dt * st.slow; f.time += f.dt;
     if (me >= 0 && !silent) { const p = st.players[me]; if (CONTROL.has(p.act)) { p.yaw = input.yaw; p.pitch = input.pitch; } }      // your own look is never a tick late
     for (let i = 0; i < ev.length; i++) this.event(ev[i]);
     if (this.queue.length) { for (const e of this.queue) this.event(e); this.queue.length = 0; }
     const V = this.views; for (let i = 0; i < V.length; i++) { try { V[i].update(f); } catch (x) { this.bad('players.update', x); } }
     this.rig.update(f, V); input.endFrame();
-    for (let i = 0; i < V.length; i++) { const on = i === me && this.rig.headHidden; if (on !== this.fpOn[i]) { this.fpOn[i] = on; V[i].setFirstPerson(on); } }
+    for (let i = 0; i < V.length; i++) { const on = (i === me && this.rig.headHidden) || (i === this.rig.leaving && this.rig.leavingHidden); if (on !== this.fpOn[i]) { this.fpOn[i] = on; V[i].setFirstPerson(on); } }
     E.fx.slowmo(this.paused ? 0 : clamp01((1 - st.slow) / 0.7));
     const sec = Math.ceil(st.clock); if (st.score[0] !== this.sc0 || st.score[1] !== this.sc1 || sec !== this.tScore) { this.sc0 = st.score[0]; this.sc1 = st.score[1]; this.tScore = sec; this.stadium.setScore(st.score, st.clock, this.names); const sl = s.setup.slots; for (let i = 0; i < sl.length; i++) this.info.names[i] = sl[i].name; }
     try { this.stadium.update(f, E.camera); } catch (x) { this.bad('stadium.update', x); }
@@ -100,7 +116,7 @@ export class MatchScene {
     try { audio.update(f, E.camera); } catch (x) { this.bad('audio.update', x); }
     if (!this.live) return;
     const h = this.info; h.camMode = this.rig.mode; h.ping = s.stats.ping; h.spectating = me < 0; h.cinematic = this.rig.cinematic; h.scoreboard = input.isDown('scoreboard'); h.chargeCurl = me >= 0 && st.players[me].charge > 0.02 ? input.curlNow() : 0;
-    h.passTarget = me >= 0 ? passTarget(st, me, input.yaw, input.isDown('lob') || input.isDown('lob2')) : -1; h.prompt = this.training?.prompt ?? null;
+    h.passTarget = me >= 0 && !(st.ball.owner >= 0 && st.players[st.ball.owner].team !== st.players[me].team) ? passTarget(st, me, input.yaw, input.isDown('lob') || input.isDown('lob2')) : -1; h.prompt = this.training?.prompt ?? null; h.switchTo = this.training || h.cinematic ? -1 : this.switcher.mark; h.switchHold = this.switcher.holding;
     try { hud.update(f, h); } catch (x) { this.bad('hud.update', x); }
     if (!hud.drawsCursor) overlay.cursor(this.rig.mode === 'wide' && me >= 0 && !this.paused && !h.cinematic && input.device === 'mouse', input.curX, input.curY);
     if (!hud.drawsPrompts) overlay.prompt(this.paused ? null : h.prompt);
