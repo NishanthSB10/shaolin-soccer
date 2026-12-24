@@ -51,3 +51,15 @@ python3 clips.py        # mocap clean-up + authored moves -> clips.bin   (--shee
 ```
 Checks without a browser: `sheet.py out.jpg gaits strikes floor jumps keep powers party fp` (real controller, software renderer), `bench.ts` (cost), `feet.ts` (foot sliding, boot-to-ball distance in a bot match).
 In the browser: `LAB=lineup,faces,action,back,gaits node tools/shot.mjs --port N --out /tmp/x tools/players/lab.mjs`.
+
+## Cost (measured)
+Ten players, each 3 draws (skin + eyes, kit, hair) + 1 shadow-only draw per shadow map (its main-pass draw is empty).
+| Quality | LOD distances (m) | main pass triangles, ten players in view | + per shadow map |
+|---|---|---|---|
+| low | 3.5 / 13 | 72 k | ~2 k per player |
+| medium | 6 / 19 | 113 k | " |
+| high | 10 / 28 | 143 k | " |
+| ultra | 16 / 42 | 185 k | " |
+
+One player: LOD 0 about 20-24 k triangles (hair 4 k at most), LOD 1 about 7 k, LOD 2 about 2 k. `setQuality(q)` on `Players` changes the distances during a match.
+Controller: ~0.1 ms per frame for ten players (`bench.ts`, node, real bot match). Foot sliding at constant speed: median 0.01-0.3 m/s (`slide.ts`). Boot joint to ball centre at contact: 0.20 m = boot touching the ball (`feet.ts`).

@@ -143,13 +143,13 @@ export class Motion {
     }
     // --- keeper's hands on the ball
     this.hold = lerp(this.hold, l.grip && f.state.ball.owner === this.id ? 1 : p.act === 'dive' && p.actT < .75 ? this.reach(f, sb, cb) : 0, damp(p.act === 'dive' ? 30 : 16, sd)); if (this.hold > .01) this.grip(f, sb, cb);
-    if (me) { const w = this.fpRun = lerp(this.fpRun, full || l.clip ? 0 : smooth(4.2, 7.6, speed) * (1 - smooth(-.45, -1, this.camPitch)) * ground, damp(9, dt)); if (w > .01) this.pump(w); }
+    if (me) { const w = this.fpRun = lerp(this.fpRun, full || l.clip ? 0 : smooth(4.2, 7.6, speed) * (1 - smooth(-.45, -1, this.camPitch)) * ground, damp(9, dt)); if (w > .01) this.pump(w, 0); const g = this.fpGuard = lerp(this.fpGuard, p.act === 'powerup' && this.camPitch > -.8 ? smooth(.08, .3, p.actT) : 0, damp(14, dt)); if (g > .01) this.pump(g, 1); }
     // --- cloth energy for the shader
     const dw = damp(7, sd), kx = -(vx * cb - vz * sb) * .0062 - (this.ax * cb - this.az * sb) * .0011, kz = -(vx * sb + vz * cb) * .0062 - (this.ax * sb + this.az * cb) * .0011; this.wobX += (clamp(kx, -.09, .09) - this.wobX) * dw; this.wobZ += (clamp(kz, -.09, .09) - this.wobZ) * dw; this.wobY += (clamp(-p.v[1] * .010 * (1 - ground) + this.drop * .3, -.08, .09) - this.wobY) * dw; this.flap = lerp(this.flap, clamp((speed + Math.abs(p.v[1]) * .7) * .0022, 0, .022), dw);
     this.chi = lerp(this.chi, p.act === 'powerup' ? clamp(p.actT * 1.8, 0, 1) : p.act === 'power' ? 1 : 0, damp(p.act === 'power' || p.act === 'powerup' ? 14 : 3, sd));
     skin(rig, G, X, this.M); this.first = false;
   }
-  private fpArm = 0; private fpRun = 0; private eyeCam = new Float32Array(3); private readyW = 0; private lastFull = false; private lastAct: Act = 'move'; private diveF = false; private bodyOff = 0;
+  private fpArm = 0; private fpRun = 0; private fpGuard = 0; private eyeCam = new Float32Array(3); private readyW = 0; private lastFull = false; private lastAct: Act = 'move'; private diveF = false; private bodyOff = 0;
   private twistOf(_s: number) { return 0; }
 
   /** Planted feet: world-space locks during action contacts, small steps when standing players turn or drift */
@@ -199,10 +199,10 @@ export class Motion {
     if (me) { const c = this.cam, dx = clamp(e[0] + c[0] - r[0], -.45, .45), dy = clamp(e[1] + c[1] - r[1], -.16, .14), dz = clamp(e[2] + c[2] - r[2], -.6, .42) + .015 + .02 * smooth(-.1, -.9, this.camPitch); for (let b = 0; b < NB; b++) { X[b * 3] += dx; X[b * 3 + 1] += dy; X[b * 3 + 2] += dz; } }
   }
 
-  /** first person sprint: the forward hand swings up into the lower edge of the view */
-  private pump(w: number) {
+  /** first person: guard 0 = sprint, the forward hand swings up into the lower edge of the view; 1 = chi wind-up, both hands gather in front, trembling */
+  private pump(w: number, guard: 0 | 1) {
     const G = this.G, X = this.X, e = this.eyeCam; e[0] = this.eye[0] + this.cam[0]; e[1] = this.eye[1] + this.cam[1]; e[2] = this.eye[2] + this.cam[2]; for (let s = 0; s < 2; s++) {
-      const m = s ? -1 : 1, h = HAND[s], c = .5 + m * -.5 * Math.cos(this.phase * PI), u = c * c * (3 - 2 * c), o = h * 3; ik2(G, X, ARM[s], FORE[s], h, this.rig.upLen, this.rig.foLen, lerp(X[o], e[0] + m * (.27 - .10 * u), w), lerp(X[o + 1], e[1] - .56 + .33 * u, w), lerp(X[o + 2], e[2] + .08 + .36 * u, w), m * .5, -.8, -.7);
+      const m = s ? -1 : 1, h = HAND[s], c = guard ? 1.06 + .02 * Math.sin(this.time * 47 + s * 2) : .5 + m * -.5 * Math.cos(this.phase * PI), u = c * c * (3 - 2 * c), o = h * 3; ik2(G, X, ARM[s], FORE[s], h, this.rig.upLen, this.rig.foLen, lerp(X[o], e[0] + m * (guard ? .19 : .27 - .10 * u), w), lerp(X[o + 1], e[1] - .56 + .33 * u, w), lerp(X[o + 2], e[2] + .08 + .36 * u, w), m * .5, -.8, -.7);
       qpost(G, ARM[s] * 4, 0, 1, 0, 0); qpost(G, FORE[s] * 4, 0, 1, 0, 0); const g = h * 4; T[0] = G[g]; T[1] = G[g + 1]; T[2] = G[g + 2]; T[3] = G[g + 3];
       qrot(T, 8, G, FORE[s] * 4, 0, 1, 0); const yx = T[8], yy = T[9], yz = T[10]; let zx = -yx * yy + m * .25, zy = 1 - yy * yy, zz = -yz * yy - .15; const k = zx * yx + zy * yy + zz * yz; zx -= yx * k; zy -= yy * k; zz -= yz * k; const il = 1 / (Math.sqrt(zx * zx + zy * zy + zz * zz) || 1); zx *= il; zy *= il; zz *= il;      // thumb up, palm in
       qframe(T, 4, yy * zz - yz * zy, yz * zx - yx * zz, yx * zy - yy * zx, yx, yy, yz, zx, zy, zz); qlerp(G, g, T, 0, T, 4, w); fkFrom(this.rig, this.q, G, X, HAND_KIDS[s]);
