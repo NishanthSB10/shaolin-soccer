@@ -228,8 +228,10 @@ export class CameraRig {
       case 'intro': {                                             // one long swoop over the pitch that lands inside your own head while the kick-off counts down
         const past = s.phase === 'intro' ? s.phaseT : s.phase === 'kickoff' ? FLOW.intro + s.phaseT : 99, u = clamp(past / (FLOW.intro + 0.8), 0, 1); on = u < 1 && !this.skipped; tout = 0.5; const k = smooth(0, 1, u), h = 1 - k, o = this.out, dir = me && me.team ? -1 : 1;
         const a0 = h * h * h, a1 = 3 * h * h * k, a2 = 3 * h * k * k, a3 = k * k * k, fx = me ? Math.sin(this.fpYaw) : 0, fz = me ? Math.cos(this.fpYaw) : -1;
-        c.p.set(a0 * dir * 27 + a1 * dir * 6 + a2 * (o.p.x - fx * 7) + a3 * o.p.x, a0 * 15 + a1 * 11 + a2 * (o.p.y + 1.6) + a3 * o.p.y, a0 * -19 + a1 * 20 + a2 * (o.p.z - fz * 7) + a3 * o.p.z);
-        const lx = -dir * 12 * h; c.lookAt(lx, 1.5 + 5 * h, 6 * h); c.turn(o.q, smooth(0.5, 0.98, u), this.wayI); c.fov = mix(50, o.fov, k); break;
+        // starts high behind your own goal line and swings forward over your team, so that the view hardly has to turn; a keeper is reached from above (his net is behind him)
+        const back = me && me.slot === 0 ? 0 : 6, up = me && me.slot === 0 ? 5 : 1.7;
+        c.p.set(a0 * dir * -34 + a1 * dir * -25 + a2 * (o.p.x - fx * back) + a3 * o.p.x, a0 * 13 + a1 * 9 + a2 * (o.p.y + up) + a3 * o.p.y, a0 * -20 + a1 * 14 + a2 * (o.p.z - fz * back) + a3 * o.p.z);
+        c.lookAt(mix(dir * 8, o.p.x + fx * 25, k), mix(4, 1.7, k), mix(5, o.p.z + fz * 25, k)); c.turn(o.q, smooth(0.5, 0.98, u), this.wayI); c.fov = mix(50, o.fov, k); break;
       }
       case 'power': {                                             // hero arc during the wind-up slow-mo; ends behind you, looking where you aim
         on = me !== null && (me.act === 'powerup' || t < 0.1 || (me.act === 'power' && me.actVar === 0 && !(me.hit & 1024) && !me.grounded)) && t < 2.6;      // leaping powers are worth seeing from outside until the strike

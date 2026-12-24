@@ -31,4 +31,5 @@ Actions and default keys: `client/src/game/bindings.ts`. Defaults and ranges: `c
 Set `hud.drawsCursor` / `hud.drawsPrompts` to true to replace GAME's fallback wide-camera cursor and training panel.
 
 ## Cross-area bugs
-- **UI** `client/src/ui/hud.ts` / `hud.css`: in first person the chi ring and stamina bar sit bottom-centre, exactly where the ball at your feet appears while dribbling, so they cover it. Suggested: bottom-left or bottom-right corner in first person (or a thin arc around the crosshair). The key hint above it is fine.
+- **UI** `client/src/ui/hud.css`: in first person the chi ring and stamina bar sit bottom-centre and cover the ball at your feet while dribbling (screenshot any `auto=1` match while running with the ball). In the wide view they already move to the bottom-right: please do the same in first person.
+- **STADIUM** scoreboards (both stadiums): "CRIMSON CRANES" is cut off to "CRIMSON CRA"; Dragon Arena shows Jade Tigers on red and Crimson Cranes on blue. Use `TEAMS[i].primary` and fit the text.
