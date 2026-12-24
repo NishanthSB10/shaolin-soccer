@@ -12,7 +12,7 @@ export const preloadVfx = (low = false) => loadAssets(low);
 
 export function createVfx(engine: IEngine): IVfx {
   let S: System | null = null, D: Director | null = null, dead = false, weather: Parameters<IVfx['setWeather']>[0] = 'clear', ms = 0, views: IPlayerView[] = [], off: (() => void) | null = null;
-  const ready = loadAssets(engine.quality === 'low').then(a => {
+  const ready = loadAssets(engine.quality === 'low' || engine.quality === 'medium').then(a => {
     if (dead) return; if (!sys || sys.engine !== engine) sys = new System(engine, a); S = sys; S.reset(); S.quality(engine.quality); S.weather.set(weather); D = new Director(S); D.reset(); engine.scene.add(S.group); off = engine.onQuality(q => S?.quality(q));
   });
   ready.catch(e => console.error('[vfx]', e));
