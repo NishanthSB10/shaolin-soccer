@@ -27,7 +27,7 @@ void main(){
   vWy=p.y+viewMatrix[1][0]*off.x+viewMatrix[1][1]*off.y; vSoft=lit?s*.22+.02:min(s*.3,.25); c.xy+=off; c.z+=min(lit?s*.35:.03,-c.z*.5); gl_Position=projectionMatrix*c;
   vUv=q+.5; vCol=vec4(iC.rgb, iC.a*smoothstep(0.,max(iG.y,.001),u)*(iG.z>0.?1.-smoothstep(1.-iG.z,1.,u):1.)*near*thin); vP=vec4(iE.x,u,iF.x,iF.w);
   if(lit){ vec3 l=mat3(viewMatrix)*uSun; float cs=cos(rot), sn=sin(rot); l.xy=mat2(cs,-sn,sn,cs)*l.xy; vW=vec4(max(-l.x,0.),max(l.x,0.),max(l.y,0.),max(l.z,0.)*.6+max(-l.y,0.)*.35)*iG.w;
-    vL=mix(uAmbB,uAmbT,.62); for(int i=0;i<3;i++){ vec3 d=uLP[i].xyz-p; vL+=uLC[i]*.11/(dot(d,d)+.7); } }
+    vL=mix(uAmbB,uAmbT,.62); for(int i=0;i<3;i++){ vec3 d=uLP[i].xyz-p; vL+=uLC[i]*uLC[i]/(max(uLC[i].r,max(uLC[i].g,uLC[i].b))+.01)*.05/(dot(d,d)+.9); } }
   else { vW=vec4(0.); vL=vec3(0.); }
 }`;
 const FRAG = COMMON + /* glsl */`
