@@ -158,7 +158,7 @@ export class App implements IApp {
   resume() { const s = this.scene; if (!s || this.state !== 'match') return; this.menu.hide(); s.setPaused(false); this.pacer.reset(); this.input.setActive(true); this.input.lock(); }
   private matchOver(state: MatchState) { const s = this.scene; if (!s) return; this.input.setActive(false); this.input.unlock(); this.menu.show('end', { state, setup: s.session.setup, me: s.session.me, online: s.session.online }); }
   leaveMatch() { const online = this.scene?.session.online || this.net.status === 'match' || this.net.status === 'lost'; if (online) this.net.leave(); this.toMenu('home'); }
-  private backToLobby() { if (this.net.status === 'lobby') this.toMenu('lobby'); else if (this.scene?.session.online) this.toMenu('home'); }
+  private backToLobby() { if (this.net.lobby) this.toMenu('lobby'); else if (this.scene?.session.online) this.toMenu('home'); }
   private toMenu(screen: 'home' | 'lobby') { this.run++; this.closeScene(); this.input.unlock(); this.state = 'menu'; this.pacer.reset(); this.menu.show(screen); this.audio.music('menu'); void this.useStadium(this.stadiumWant); }
 
   // ------------------------------------------------------------------------------------ test hook (tools/shot.mjs), see docs/INTEGRATION.md
