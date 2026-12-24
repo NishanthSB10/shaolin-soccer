@@ -44,6 +44,13 @@ function continuity(hz: number, mode: 'first' | 'wide' | 'switch') {
 }
 for (const mode of ['first', 'wide', 'switch'] as const) for (const hz of [60, 144, 240]) continuity(hz, mode);
 
+/** ball focus: held for 60 s of play, how far is the ball from the centre, and is the turn smooth? */
+for (const hz of [60, 144, 240]) {
+  const w = world(21), dt = 1 / hz; while (w.m.cur.phase !== 'play') w.frame(1 / 60); w.inp.press('KeyX'); w.over.mz = 0.4; let n = 0, err = 0, far = 0, ly = w.inp.yaw, lw = 0, jerk = 0, maxRate = 0;
+  for (let i = 0; i < hz * 60; i++) { w.frame(dt); const p = w.f.state.players[1].p, b = w.f.state.ball, d = Math.hypot(b.p[0] - p[0], b.p[2] - p[2]); const y = w.inp.yaw, r = Math.atan2(Math.sin(y - ly), Math.cos(y - ly)) / dt; ly = y; if (i > hz) { jerk = Math.max(jerk, Math.abs(r - lw)); maxRate = Math.max(maxRate, Math.abs(r)); } lw = r; if (w.m.cur.phase !== 'play' || b.owner === 1 || d < 2 || i < hz) continue; const e = Math.abs(Math.atan2(Math.sin(Math.atan2(b.p[0] - p[0], b.p[2] - p[2]) - y), Math.cos(Math.atan2(b.p[0] - p[0], b.p[2] - p[2]) - y))) * 57.3; n++; err += e; if (e > 25) far++; }
+  console.log(`ball focus ${hz} Hz: mean error ${fmt(err / n)} deg, more than 25 deg off ${fmt(100 * far / n)} % of the time, top turn rate ${fmt(maxRate * 57.3)} deg/s, worst rate change per frame ${fmt(jerk * 57.3)} deg/s`);
+}
+
 /** one tap between ticks is always seen; press -> kick act and contact */
 {
   const w = world(9); while (w.m.cur.phase !== 'play') w.frame(1 / 60); const lat: Record<string, number> = {}, contact: number[] = []; let lost = 0;
